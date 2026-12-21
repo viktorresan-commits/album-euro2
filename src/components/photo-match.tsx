@@ -143,7 +143,8 @@ export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhot
     try {
       let dataUrl = shot?.dataUrl ?? "";
       if (file) {
-        dataUrl = await compressFile(file);
+        // La foto della scheda diventa il dritto della moneta 3D: si tiene più grande delle altre.
+        dataUrl = mode === "scheda" ? await compressFile(file, 1280, 0.82) : await compressFile(file);
         const next = { dataUrl, note, at: new Date().toISOString().slice(0, 10) };
         await saveShot(slot, next);
         if (mine !== token.current) return;

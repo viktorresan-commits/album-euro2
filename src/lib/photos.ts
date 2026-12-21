@@ -24,7 +24,10 @@ export async function saveShot(key: string, shot: Shot): Promise<void> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const req = db.transaction("foto", "readwrite").objectStore("foto").put(shot, key);
-    req.onsuccess = () => resolve();
+    req.onsuccess = () => {
+      window.dispatchEvent(new CustomEvent("album:foto", { detail: key }));
+      resolve();
+    };
     req.onerror = () => reject(req.error);
   });
 }
@@ -33,7 +36,10 @@ export async function dropShot(key: string): Promise<void> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const req = db.transaction("foto", "readwrite").objectStore("foto").delete(key);
-    req.onsuccess = () => resolve();
+    req.onsuccess = () => {
+      window.dispatchEvent(new CustomEvent("album:foto", { detail: key }));
+      resolve();
+    };
     req.onerror = () => reject(req.error);
   });
 }

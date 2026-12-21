@@ -37,6 +37,8 @@ import { filterAlbum } from "@/lib/album-filter";
 import { coinsToCsv, coinsToText, downloadText, setsToCsv, setsToText, tradesToText, variantsToCsv, variantsToText } from "@/lib/export";
 import { importSummary, parseHistoricalImport } from "@/lib/price-history";
 import { PhotoMatch } from "@/components/photo-match";
+import { loadShot } from "@/lib/photos";
+import { ownCoinFace } from "@/lib/recognize";
 import { mintPlan, ownedMintLetters } from "@/lib/mint-variants";
 
 const COUNTRY_CHIPS = Array.from([...COINS, ...ORDINARY_FACES].reduce((map, coin) => map.set(coin.country, coin.code), new Map()), ([country, code]) => ({
@@ -1103,7 +1105,18 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 	const [tab, setTab] = useState(qty > 0 ? "mia" : "scheda");
 	const [shownSide, setShownSide] = useState("fronte");
 	// Le ordinarie con la foto della faccia nazionale hanno la stessa moneta 3D delle commemorative.
-	const frontSrc = coin.ordinary ? ordinaryImg(coin.id) : coinSrc(coin.id);
+	// Se hai fotografato il tuo pezzo, il dritto è la tua foto: così l'anno inciso è proprio il tuo.
+	const [ownFront, setOwnFront] = useState(null);
+	useEffect(() => {
+		let live = true;
+		const read = () => loadShot(`coin:${coin.id}`).then((shot) => (shot ? ownCoinFace(shot.dataUrl) : null)).then((face) => { if (live) setOwnFront(face); }).catch(() => { if (live) setOwnFront(null); });
+		void read();
+		const onShot = (event) => { if (event.detail === `coin:${coin.id}`) void read(); };
+		window.addEventListener("album:foto", onShot);
+		return () => { live = false; window.removeEventListener("album:foto", onShot); };
+	}, [coin.id]);
+	const stockFront = coin.ordinary ? ordinaryImg(coin.id) : coinSrc(coin.id);
+	const frontSrc = ownFront ?? stockFront;
 	const has3d = !coin.custom && Boolean(frontSrc);
 	const [priceDraft, setPriceDraft] = useState(holding.valueOverride != null ? String(holding.valueOverride).replace(".", ",") : "");
 	const [paidDraft, setPaidDraft] = useState(holding.paid != null ? String(holding.paid).replace(".", ",") : "");
@@ -1164,8 +1177,11 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 								<Coin3D front={frontSrc} back={commonSrc(coin.year, coin.id)} title={coin.title} onSide={setShownSide} />
 								<div className="mt-1 flex items-center justify-between gap-2">
 									<p className="text-[13px] text-muted" aria-live="polite">
-										{shownSide === "fronte" ? "Lato nazionale" : oldMap(coin.year, coin.id) ? "Lato comune 2002" : "Lato comune 2007"}
+										{shownSide === "fronte" ? (ownFront ? "La tua foto" : "Lato nazionale") : oldMap(coin.year, coin.id) ? "Lato comune 2002" : "Lato comune 2007"}
 										<span className="text-muted-2">, tocca per girarla</span>
+										{coin.ordinary && !ownFront && shownSide === "fronte" ? (
+											<span className="mt-0.5 block text-xs text-muted-2">Foto d'archivio della BCE: il disegno è questo, ma l'anno inciso può non essere il {coin.year}. Per vedere il tuo pezzo, fotografalo in «La mia».</span>
+										) : null}
 									</p>
 									<button
 										type="button"

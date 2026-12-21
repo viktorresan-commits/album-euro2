@@ -113,6 +113,67 @@ async function prepareFace(src: string): Promise<{ color: HTMLCanvasElement; rel
  * La moneta vera in 3D: due facce, bordo zigrinato, riflessi. Si gira col dito; un tocco la ribalta.
  * Se il 3D non parte (telefono vecchio, WebGL spento) resta l'immagine piatta: nessuna schermata vuota.
  */
+/** Media e scarto del colore in una corona della faccia (raggi in frazione del raggio della moneta). */
+function zoneStats(px: Uint8ClampedArray, from: number, to: number) {
+  const sum = [0, 0, 0];
+  let lumSum = 0;
+  let lumSq = 0;
+  let n = 0;
+  const half = FACE / 2;
+  for (let y = 0; y < FACE; y += 4) {
+    for (let x = 0; x < FACE; x += 4) {
+      const d = Math.hypot(x - half, y - half) / half;
+      if (d < from || d > to) continue;
+      const i = (y * FACE + x) * 4;
+      sum[0] += px[i];
+      sum[1] += px[i + 1];
+      sum[2] += px[i + 2];
+      const l = (px[i] * 3 + px[i + 1] * 6 + px[i + 2]) / 10;
+      lumSum += l;
+      lumSq += l * l;
+      n += 1;
+    }
+  }
+  const count = Math.max(1, n);
+  const mean = lumSum / count;
+  return { rgb: sum.map((v) => v / count), spread: Math.sqrt(Math.max(1, lumSq / count - mean * mean)) };
+}
+
+/**
+ * Fronte e retro arrivano da foto fatte con luci diverse: il retro viene portato ai toni del fronte,
+ * separatamente per l'anello esterno e per il disco centrale, così sembrano le due facce della stessa moneta.
+ * Cambia luce e colore, non il disegno.
+ */
+function matchTone(front: HTMLCanvasElement, back: HTMLCanvasElement) {
+  const fctx = front.getContext("2d", { willReadFrequently: true });
+  const bctx = back.getContext("2d", { willReadFrequently: true });
+  if (!fctx || !bctx) return;
+  const f = fctx.getImageData(0, 0, FACE, FACE).data;
+  const image = bctx.getImageData(0, 0, FACE, FACE);
+  const b = image.data;
+  const zones = ([[0, 0.6], [0.8, 0.96]] as const).map(([from, to]) => {
+    const want = zoneStats(f, from, to);
+    const have = zoneStats(b, from, to);
+    return { want, have, gain: Math.max(0.8, Math.min(2.4, want.spread / have.spread)) };
+  });
+  const half = FACE / 2;
+  for (let y = 0; y < FACE; y += 1) {
+    for (let x = 0; x < FACE; x += 1) {
+      const d = Math.hypot(x - half, y - half) / half;
+      if (d > 1.02) continue;
+      // 0 al centro, 1 sull'anello, con un passaggio morbido al confine tra i due metalli.
+      const w = Math.max(0, Math.min(1, (d - 0.64) / 0.12));
+      const i = (y * FACE + x) * 4;
+      for (let c = 0; c < 3; c += 1) {
+        const inner = (b[i + c] - zones[0].have.rgb[c]) * zones[0].gain + zones[0].want.rgb[c];
+        const outer = (b[i + c] - zones[1].have.rgb[c]) * zones[1].gain + zones[1].want.rgb[c];
+        b[i + c] = Math.max(0, Math.min(255, inner * (1 - w) + outer * w));
+      }
+    }
+  }
+  bctx.putImageData(image, 0, 0);
+}
+
 export function Coin3D({ front, back, title, onSide }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -155,6 +216,7 @@ export function Coin3D({ front, back, title, onSide }: Props) {
       scene.add(rim);
 
       const [frontFace, backFace] = await Promise.all([prepareFace(front), prepareFace(back)]);
+      matchTone(frontFace.color, backFace.color);
       if (dead) {
         renderer.dispose();
         return;

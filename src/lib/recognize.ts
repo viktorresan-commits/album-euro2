@@ -498,6 +498,18 @@ export async function cropCoins(dataUrl: string, manual?: { cx: number; cy: numb
   return found.map((circle) => circleThumb(img, fullW, fullH, scale, circle));
 }
 
+/** La tua foto di una moneta, ritagliata sul tondo: serve da dritto nella moneta 3D, con l'anno vero del tuo pezzo. */
+export async function ownCoinFace(dataUrl: string): Promise<string | null> {
+  const img = await loadImage(dataUrl);
+  const fullW = img.naturalWidth || img.width;
+  const fullH = img.naturalHeight || img.height;
+  const small = raster(img, fullW, fullH, 320);
+  const found = findCircles(small.data, small.width, small.height, 4);
+  if (found.length === 0) return null;
+  const best = [...found].sort((a, b) => b.r - a.r)[0];
+  return circleThumb(img, fullW, fullH, small.width / fullW, { ...best, r: best.r / 1.03 }, 640);
+}
+
 export type PhotoQuery = {
   country?: string;
   year?: number | null;
