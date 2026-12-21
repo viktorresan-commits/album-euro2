@@ -201,3 +201,44 @@ export function maShopsForSet(rows: MaRow[], want: { code: string; year: number;
   }
   return out;
 }
+
+/**
+ * Numismatica Varesina: negozio italiano con ricerca libera (il suo robots.txt la permette). Serve per lire, Regno e
+ * monete italiane, dove i negozi tedeschi hanno poco. La ricerca accetta al massimo 25 caratteri.
+ */
+export function italianShopWords(input: { title: string; extras?: string; year?: number | null }): string {
+  const text = `${input.title} ${input.extras ?? ""}`;
+  const unit = text.match(/(\d+(?:[.,]\d+)?)\s*(lire|lira|centesimi|scudi|scudo|soldi|baiocchi|tallero|ducati)\b/i);
+  if (!unit) return "";
+  const inText = text.match(/\b(1[5-9]\d{2}|20\d{2})\b/);
+  const year = inText ? inText[1] : input.year && input.year > 0 ? String(input.year) : "";
+  const word = /^lira$/i.test(unit[2]) ? "lire" : unit[2].toLowerCase();
+  return [unit[1], word, year].filter(Boolean).join(" ").slice(0, 25);
+}
+
+export function varesinaUrl(words: string): string | null {
+  const clean = words.replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 25);
+  if (clean.length < 3) return null;
+  return `https://www.numismaticavaresina.it/search.php?sea=${encodeURIComponent(clean).replace(/%20/g, "+")}`;
+}
+
+/** Le righe della ricerca: titolo, prezzo in euro, pagina dell'oggetto. Via i falsi d'epoca, le riproduzioni e i lotti. */
+export function parseVaresina(html: string, year: number | null): Listing[] {
+  const out: Listing[] = [];
+  const seen = new Set<string>();
+  for (const block of html.slice(0, 500_000).split("<a class='pr").slice(1)) {
+    const link = block.match(/href='([^'#]+\.html)'/);
+    const title = block.match(/title='([^']*)'/);
+    const price = block.match(/class='prz'><span>&euro;\s*([\d.]+,\d{2})/);
+    if (!link || !title || !price) continue;
+    const name = decode(title[1]).replace(/\.\.\.$/, "");
+    if (/fals[oi]|riproduzion|riconio|copia|lotto|\blot\b/i.test(name)) continue;
+    if (year != null && !hasYear(name, year)) continue;
+    const value = euro(price[1]);
+    const url = publicUrl(`https://www.numismaticavaresina.it/${link[1].replace(/^\//, "")}`);
+    if (value == null || !url || seen.has(url.toString())) continue;
+    seen.add(url.toString());
+    out.push({ site: "Numismatica Varesina", title: name.slice(0, 140), price: value, url: url.toString(), sold: false, verified: true });
+  }
+  return out.sort((a, b) => a.price - b.price).slice(0, 8);
+}

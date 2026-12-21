@@ -25,3 +25,22 @@ test("moneta ordinaria: scarta commemorative, fondo specchio e serie", () => {
   assert.deepEqual(maShopsFree(rows as never, 2007, true).map((row) => row.url), ["b"]);
   assert.equal(maShopsFree(rows as never, 2007).length, 4);
 });
+
+import { italianShopWords, parseVaresina, varesinaUrl } from "./open-listings.ts";
+
+test("negozio italiano: parole, indirizzo e righe della ricerca", () => {
+  assert.equal(italianShopWords({ title: "5 Lire del 1871 del Regno d'Italia" }), "5 lire 1871");
+  assert.equal(italianShopWords({ title: '500 Lire "Caravelle"', year: 1958 }), "500 lire 1958");
+  assert.equal(italianShopWords({ title: "Italia 2 euro 2007", year: 2007 }), "");
+  assert.equal(varesinaUrl("5 lire 1871"), "https://www.numismaticavaresina.it/search.php?sea=5+lire+1871");
+  const html =
+    "<a class='pr' href='5-lire/31960/falso.html' title='Falso d&#039;epoca: 5 lire 1871-Mi...'><div class='prz'><span>&euro; 30,00</span></div></a>" +
+    "<a class='pr pmr0' href='5-lire/71525/vera.html' title='Vittorio Emanuele II: 5 lire 1871-Mi (Gigante#42)...'><div class='prz'><span>&euro; 69,00</span></div></a>" +
+    "<a class='pr' href='5-lire/1/altra.html' title='Vittorio Emanuele II: 5 lire 1872-Mi'><div class='prz'><span>&euro; 1.340,00</span></div></a>";
+  const rows = parseVaresina(html, 1871);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].price, 69);
+  assert.equal(rows[0].site, "Numismatica Varesina");
+  assert.equal(rows[0].url, "https://www.numismaticavaresina.it/5-lire/71525/vera.html");
+  assert.equal(parseVaresina(html, null).length, 2);
+});

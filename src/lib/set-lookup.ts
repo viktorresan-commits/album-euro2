@@ -8,7 +8,7 @@ import { COINS } from "@/data/coins";
 import { codeForCountry } from "@/data/entries";
 import { PRICE_DB_URL } from "@/data/price-db";
 import { coinPageUrl, parseCoinPage } from "@/lib/coin-page";
-import { catalogEbay, maShopsCoinUrl, maShopsForCoin, maShopsForSet, maShopsFree, maShopsFreeUrl, maShopsSetUrl, parseMaShops } from "@/lib/open-listings";
+import { catalogEbay, maShopsCoinUrl, maShopsForCoin, maShopsForSet, italianShopWords, maShopsFree, maShopsFreeUrl, maShopsSetUrl, parseMaShops, parseVaresina, varesinaUrl } from "@/lib/open-listings";
 import { dbBase, dbRows, VARIANT_LABEL } from "@/lib/price-db";
 import { AUTO_KINDS, catalogSetsUrl, parseSetsPage, rankCatalog, summarize, type AutoKind, type CatalogItem, type Listing, type PriceSummary } from "@/lib/set-match";
 
@@ -29,7 +29,7 @@ export type PricesResult =
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const cache = new Map<string, { at: number; value: PricesResult }>();
 
-async function fetchText(url: string, timeoutMs: number): Promise<{ status: number; text: string } | null> {
+async function fetchText(url: string, timeoutMs: number, charset: "utf-8" | "latin1" = "utf-8"): Promise<{ status: number; text: string } | null> {
   try {
     const res = await fetch(url, {
       headers: { "User-Agent": "AlbumEuro2/1 (ricerca prezzi per un collezionista)", Accept: "text/html" },
@@ -37,7 +37,8 @@ async function fetchText(url: string, timeoutMs: number): Promise<{ status: numb
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (res.status !== 200) return { status: res.status, text: "" };
-    return { status: 200, text: (await res.text()).slice(0, 500_000) };
+    const text = charset === "latin1" ? new TextDecoder("latin1").decode(await res.arrayBuffer()) : await res.text();
+    return { status: 200, text: text.slice(0, 500_000) };
   } catch {
     return null;
   }
@@ -108,6 +109,9 @@ export const findPrices = createServerFn({ method: "POST" })
               // Pezzi fuori catalogo: ricerca libera con le parole arrivate dal riconoscimento della foto.
               const year = data.year > 0 ? data.year : null;
               const maUrl = maShopsFreeUrl(data.search);
+              // Negozio italiano, in parallelo: solo per lire e monete italiane antiche, con parole italiane.
+              const itUrl = varesinaUrl(italianShopWords({ title: data.title, extras: data.extras, year }));
+              const itPromise = itUrl ? fetchText(itUrl, 10_000, "latin1") : Promise.resolve(null);
               let maPage = maUrl ? await fetchText(maUrl, 10_000) : null;
               let listings = maPage?.status === 200 ? maShopsFree(parseMaShops(maPage.text), year, /kursm/i.test(data.search)) : [];
               // Troppe parole danno spesso zero risultati: seconda prova con le prime quattro (paese, valore, anno).
@@ -119,7 +123,9 @@ export const findPrices = createServerFn({ method: "POST" })
                   listings = maShopsFree(parseMaShops(again.text), year, /kursm/i.test(data.search));
                 }
               }
-              return { listings, asked: Boolean(maUrl), answered: maPage?.status === 200 };
+              const itPage = await itPromise;
+              const italian = itPage?.status === 200 ? parseVaresina(itPage.text, year) : [];
+              return { listings: [...listings, ...italian], asked: Boolean(maUrl || itUrl), answered: maPage?.status === 200 || itPage?.status === 200 };
             })()
           : Promise.resolve({ listings: [], asked: false, answered: false });
 

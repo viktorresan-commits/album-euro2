@@ -247,6 +247,7 @@ export function siteName(url: URL): string {
     [/(^|\.)numista\./, "Numista"],
     [/(^|\.)euro-coins\.tv$|(^|\.)euro-muenzen\.tv$/, "euro-coins.tv"],
     [/(^|\.)subito\.it$/, "Subito"],
+    [/(^|\.)numismaticavaresina\.it$/, "Numismatica Varesina"],
   ];
   for (const [re, name] of known) if (re.test(host)) return name;
   return host;
