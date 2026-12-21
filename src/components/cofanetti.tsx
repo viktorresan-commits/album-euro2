@@ -310,7 +310,7 @@ function SetFigures({
   const content = contentValue(set, byId, metal, holdings);
   const added = setContribution(set, { byId, metal, holdings });
   return (
-    <div className="max-w-[9.5rem] shrink-0 text-right">
+    <div className="ml-auto max-w-[11rem] shrink-0 text-right">
       <p className="font-display text-[26px] leading-tight tabular-nums text-gold">
         {added == null ? "—" : formatEUR(added)}
       </p>
@@ -1134,7 +1134,7 @@ export function Cofanetti({
                   <ChevronDown className={"size-5 shrink-0 text-muted transition-transform " + (openId === set.id ? "rotate-180" : "")} aria-hidden="true" />
                 </div>
                 <h3 className="mt-2.5 line-clamp-2 font-display text-[21px] leading-snug">{set.title}</h3>
-                <div className="mt-3 flex items-end justify-between gap-3">
+                <div className="mt-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
                   {(() => {
                     const faces = [
                       ...set.contents.map((raw) => ({ key: raw, src: `/coins/sm/${contentId(raw).id}.webp` })),
@@ -1143,11 +1143,13 @@ export function Cofanetti({
                     const count = set.contents.length + pieces.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0);
                     if (count === 0) return <span className="text-[13px] text-muted-2">Nessuna moneta collegata</span>;
                     return (
-                      <div className="flex min-w-0 items-center">
+                      <div className="shrink-0">
+                        <div className="flex items-center">
                         {faces.slice(0, 5).map((face, index) => (
-                          <img key={face.key} src={face.src} alt="" loading="lazy" className={"set-coin size-[52px] shrink-0 rounded-full bg-cream object-cover" + (index > 0 ? " -ml-4" : "")} style={{ zIndex: 5 - index }} />
+                          <img key={face.key} src={face.src} alt="" loading="lazy" className={"set-coin size-12 shrink-0 rounded-full bg-cream object-cover" + (index > 0 ? " -ml-[18px]" : "")} style={{ zIndex: 5 - index }} />
                         ))}
-                        <span className={"text-[13px] whitespace-nowrap text-muted tabular-nums" + (faces.length > 0 ? " ml-2.5" : "")}>
+                        </div>
+                        <span className={"block text-[13px] whitespace-nowrap text-muted tabular-nums" + (faces.length > 0 ? " mt-1.5" : "")}>
                           {count} {count === 1 ? "pezzo" : "pezzi"}
                         </span>
                       </div>
