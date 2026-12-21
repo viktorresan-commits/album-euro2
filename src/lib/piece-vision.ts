@@ -106,7 +106,7 @@ export const identifyPhoto = createServerFn({ method: "POST" })
       url = "https://openrouter.ai/api/v1/chat/completions";
       // Modelli gratuiti che leggono le immagini, in ordine: se il primo non risponde OpenRouter passa al successivo.
       model = process.env.OPENROUTER_VISION_MODEL || "google/gemma-4-31b-it:free";
-      fallbacks = ["google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-super-vl:free"].filter((id) => id !== model).slice(0, 2);
+      fallbacks = ["google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"].filter((id) => id !== model);
       token = process.env.OPENROUTER_API_KEY;
       strict = false;
     } else {
@@ -123,31 +123,42 @@ export const identifyPhoto = createServerFn({ method: "POST" })
     }
     if (!token) return { ok: false, reason: "spento", error: "Il riconoscimento automatico funziona solo sull'app pubblicata su Vercel." };
 
+    // I modelli gratuiti sono spesso occupati: si provano uno dopo l'altro, e poi un secondo giro dopo una pausa.
+    const queue = fallbacks.length > 0 ? [model, ...fallbacks, model, ...fallbacks] : [model];
+    let last: SeenResult = { ok: false, reason: "errore", error: "Il servizio non ha risposto in tempo." };
+    for (let turn = 0; turn < queue.length; turn += 1) {
+      if (turn > 0) await new Promise((resolve) => setTimeout(resolve, turn === queue.length / 2 ? 5000 : 1200));
+      last = await askOnce(url, token, queue[turn], strict, data.image);
+      if (last.ok || last.reason !== "errore") return last;
+    }
+    return last;
+  });
+
+async function askOnce(url: string, token: string, model: string, strict: boolean, image: string): Promise<SeenResult> {
     try {
       const res = await fetch(url, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model,
-          ...(fallbacks.length > 0 ? { models: [model, ...fallbacks] } : {}),
           temperature: 0,
           max_tokens: 1500,
           ...(strict ? { response_format: { type: "json_object" } } : {}),
           messages: [
             { role: "system", content: PROMPT },
-            { role: "user", content: [{ type: "text", text: "Che cosa c'è in questa foto? Rispondi solo con il JSON." }, { type: "image_url", image_url: { url: data.image } }] },
+            { role: "user", content: [{ type: "text", text: "Che cosa c'è in questa foto? Rispondi solo con il JSON." }, { type: "image_url", image_url: { url: image } }] },
           ],
         }),
-        signal: AbortSignal.timeout(40_000),
+        signal: AbortSignal.timeout(28_000),
       });
       if (!res.ok) {
         const body = (await res.text().catch(() => "")).slice(0, 300);
         // Nei registri di Vercel resta il motivo esatto del rifiuto: serve a capire se manca il credito o altro.
-        console.warn("[riconoscimento]", res.status, body);
+        console.warn("[riconoscimento]", model, res.status, body.slice(0, 200));
         if (res.status === 402 || /credit|insufficient|payment|quota|billing|customer_verification/i.test(body)) {
           return { ok: false, reason: "credito", error: "Il credito AI Gateway dell'account Vercel è finito o non è attivo." };
         }
-        if (res.status === 429) return { ok: false, reason: "errore", error: "Il limite gratuito di oggi è finito: riprova più tardi." };
+        if (res.status === 429) return { ok: false, reason: "errore", error: "I modelli gratuiti sono occupati o il limite di oggi è finito: riprova tra poco." };
         if (res.status === 401 || res.status === 403) return { ok: false, reason: "spento", error: `Vercel non ha accettato l'identità del progetto (${res.status}).` };
         return { ok: false, reason: "errore", error: `Il servizio ha risposto ${res.status}.` };
       }
@@ -160,4 +171,4 @@ export const identifyPhoto = createServerFn({ method: "POST" })
     } catch {
       return { ok: false, reason: "errore", error: "Il servizio non ha risposto in tempo." };
     }
-  });
+}
