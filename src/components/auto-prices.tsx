@@ -5,7 +5,7 @@ import { findPrices, type PricesResult } from "@/lib/set-lookup";
 import type { AutoKind } from "@/lib/set-match";
 
 /** `id` è il codice della moneta nel catalogo: con quello la scheda si apre direttamente, senza cercarla. */
-export type AutoSubject = { kind: AutoKind | "moneta"; country: string; year: number; title: string; extras?: string; id?: string };
+export type AutoSubject = { kind: AutoKind | "moneta"; country: string; year: number; title: string; extras?: string; id?: string; search?: string };
 
 export type FoundPrice = { price: number; source: string; date: string };
 
@@ -60,7 +60,7 @@ export function AutoPrices({
   const token = useRef(0);
   // Sicuro solo quando la confezione è per forza quella moneta (folder, coincard). Un fondo specchio può essere anche la serie intera.
   const certain = local?.sure ? local : null;
-  const ready = subject.year > 1998 && (subject.country.trim() !== "" || subject.title.trim() !== "");
+  const ready = subject.year > 0 && (subject.country.trim() !== "" || subject.title.trim() !== "");
 
   function apply(price: number, source: string, date: string) {
     onUse({ price, source, date });
@@ -77,7 +77,7 @@ export function AutoPrices({
     if (certain && autoUse) apply(certain.price, "euro-coins.tv", certain.date);
     try {
       const result = await findPrices({
-        data: { kind: subject.kind, country: subject.country, year: subject.year, title: subject.title, extras: subject.extras ?? "", id: subject.id ?? "" },
+        data: { kind: subject.kind, country: subject.country, year: subject.year, title: subject.title, extras: subject.extras ?? "", id: subject.id ?? "", search: subject.search ?? "" },
       });
       if (mine !== token.current) return;
       if (!result.ok) {

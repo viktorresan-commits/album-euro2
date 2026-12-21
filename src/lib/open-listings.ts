@@ -149,6 +149,27 @@ export function maShopsSetUrl(code: string, year: number, kind: "divisionale" | 
   return `https://www.ma-shops.de/shops/search.php?searchstr=${encodeURIComponent(words).replace(/%20/g, "+")}`;
 }
 
+/** Ricerca libera su MA-Shops, per i pezzi che il catalogo dell'app non ha (lire, argento, medaglie). */
+export function maShopsFreeUrl(words: string): string | null {
+  const clean = words.replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (clean.length < 4) return null;
+  return `https://www.ma-shops.de/shops/search.php?searchstr=${encodeURIComponent(clean).replace(/%20/g, "+")}`;
+}
+
+/** Tiene gli annunci che portano l'anno cercato (se c'è) e non sono lotti; al massimo dodici, dal meno caro. */
+export function maShopsFree(rows: MaRow[], year: number | null): Listing[] {
+  const out: Listing[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (year != null && !hasYear(row.title, year)) continue;
+    if (/konvolut|sammlung|\blot\b|wahlweise|auswahl|\bleer\b|ohne m[uü]nzen/i.test(row.title)) continue;
+    if (seen.has(row.url)) continue;
+    seen.add(row.url);
+    out.push({ site: "MA-Shops", title: row.title, price: row.price, url: row.url, sold: false, verified: true });
+  }
+  return out.sort((a, b) => a.price - b.price).slice(0, 12);
+}
+
 const IS_SET = /\bkms\b|kursm|kurssatz|euro\s?satz|coin\s?set|m[uü]nzsatz/i;
 const IS_PROOF = /\bpp\b|proof|polierte|spiegelglanz/i;
 

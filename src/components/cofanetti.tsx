@@ -32,6 +32,8 @@ import { codeForCountry } from "@/data/entries";
 import { PRICE_DB_ASOF } from "@/data/price-db";
 import { dbRows } from "@/lib/price-db";
 import { commonIssueContents, pickTwoEuro, type SetGuess } from "@/lib/set-match";
+import { identifyPhoto, type SeenPiece } from "@/lib/piece-vision";
+import { cropCoins } from "@/lib/recognize";
 
 const COUNTRY_NAMES = [
   ...new Set([
@@ -212,10 +214,57 @@ function blankPiece(): FreePiece {
   };
 }
 
+/** Anno scritto a mano: si può cancellare e riscrivere tutto, anche un anno prima del 2000. */
+function YearField({ id, year, onYear, className }: { id: string; year: number; onYear: (year: number) => void; className: string }) {
+  const [text, setText] = useState(String(year));
+  useEffect(() => {
+    setText((prev) => (Number(prev) === year ? prev : String(year)));
+  }, [year]);
+  return (
+    <input
+      id={id}
+      inputMode="numeric"
+      maxLength={4}
+      value={text}
+      onChange={(event) => {
+        const next = event.target.value.replace(/\D/g, "").slice(0, 4);
+        setText(next);
+        const value = Number(next);
+        if (next.length >= 3 && value >= 1 && value <= 2100) onYear(value);
+      }}
+      onBlur={() => setText(String(year))}
+      className={className}
+    />
+  );
+}
+
 function sameSlot(raw: string, id: string, mint: string | null): boolean {
   const slot = contentId(raw);
   return slot.id === id && slot.mint === mint;
 }
+
+/** Un pezzo riconosciuto dalla foto diventa un pezzo libero già compilato. */
+function pieceFromSeen(seen: SeenPiece, thumb: string | undefined): FreePiece {
+  const euro = /euro|€/i.test(seen.face) ? Number(seen.face.replace(",", ".").match(/[\d.]+/)?.[0] ?? "") : NaN;
+  const said = seen.description.toLowerCase();
+  const extra = [seen.face && !said.includes(seen.face.toLowerCase()) ? seen.face : "", seen.year && !said.includes(String(seen.year)) ? String(seen.year) : ""].filter(Boolean).join(", ");
+  return {
+    ...blankPiece(),
+    description: extra ? `${seen.description} (${extra})` : seen.description,
+    face: Number.isFinite(euro) && euro > 0 ? euro : null,
+    metal: seen.metal,
+    weight: seen.weight,
+    fineness: seen.fineness,
+    qty: seen.qty,
+    ...(thumb ? { thumb } : {}),
+  };
+}
+
+const SEEN_ERRORS: Record<string, string> = {
+  credito: "Il riconoscimento automatico usa il credito AI Gateway del tuo account Vercel, che è finito o non è attivo. Intanto qui sotto puoi ritagliare le monete dalla foto e scrivere i dati a mano.",
+  spento: "Il riconoscimento automatico non è attivo su questa copia dell'app. Qui sotto puoi ritagliare le monete dalla foto e scrivere i dati a mano.",
+  nessuna: "Nella foto non riconosco monete o medaglie. Prova con una foto più vicina e nitida.",
+};
 
 function sheetGuess(year: number, title: string, coins: number): SetGuess {
   return { kind: "serie", country: "", year, title: `Serie comune ${year} — ${title}`, pieces: coins, twoEuro: "", extras: "", common: true, confidence: "media" };
@@ -417,6 +466,47 @@ export function Cofanetti({
   const [draft, setDraft] = useState<SetDraft>(empty());
   const [contentQuery, setContentQuery] = useState("");
   const [seen, setSeen] = useState<Seen | null>(null);
+  const [pieceSearch, setPieceSearch] = useState("");
+  const seeToken = useRef(0);
+
+  /** Foto nuova nel modulo: chiedo al server che cosa c'è e compilo da solo titolo, anno, pezzi e miniature. */
+  async function recognise(big: string, small: string) {
+    const mine = ++seeToken.current;
+    setSeen({ state: "busy", text: "Guardo la foto e riconosco i pezzi…" });
+    try {
+      const result = await identifyPhoto({ data: { image: big } });
+      if (mine !== seeToken.current) return;
+      if (!result.ok) {
+        setSeen({ state: "error", text: SEEN_ERRORS[result.reason] ?? `${result.error} Qui sotto puoi ritagliare le monete dalla foto e scrivere i dati a mano.` });
+        return;
+      }
+      const fresh = result.pieces.filter((piece) => !piece.euro2);
+      if (fresh.length === 0) {
+        setSeen({ state: "ok", text: `${result.title}. È una 2 euro commemorativa: scegli tra i candidati qui sopra, così entra dal catalogo.` });
+        return;
+      }
+      const thumbs = await cropCoins(small).catch(() => [] as string[]);
+      if (mine !== seeToken.current) return;
+      const first = fresh[0];
+      setDraft((prev) => ({
+        ...prev,
+        kind: prev.contents.length > 0 ? prev.kind : result.packaging === "foglio" ? "serie" : result.packaging === "folder" || result.packaging === "cofanetto" ? "folder" : "altro",
+        title: prev.title.trim() || result.title,
+        country: prev.country || (codeForCountry(first.country) ? first.country : prev.country),
+        year: first.year ?? prev.year,
+        freePieces: [
+          ...(prev.freePieces ?? []),
+          ...fresh.map((piece, index) => pieceFromSeen(piece, thumbs.length === fresh.length ? thumbs[index] : fresh.length === 1 ? thumbs[0] : thumbs[index])),
+        ],
+      }));
+      setPieceSearch(result.search);
+      const count = fresh.reduce((sum, piece) => sum + piece.qty, 0);
+      setSeen({ state: "ok", text: `${result.title}. ${count === 1 ? "Un pezzo" : `${count} pezzi`} fuori catalogo, con miniatura.` });
+      setFormRun((n) => n + 1);
+    } catch {
+      if (mine === seeToken.current) setSeen({ state: "error", text: "Il riconoscimento automatico non ha risposto. Qui sotto puoi ritagliare le monete dalla foto e scrivere i dati a mano." });
+    }
+  }
   const [formRun, setFormRun] = useState(0);
   const [cardSeen, setCardSeen] = useState<(Seen & { id: string }) | null>(null);
   const [cardRun, setCardRun] = useState<{ id: string; n: number }>({ id: "", n: 0 });
@@ -460,6 +550,8 @@ export function Cofanetti({
   }
 
   function startNew() {
+    seeToken.current += 1;
+    setPieceSearch("");
     setSeen(null);
     setEditId(null);
     setDraft(empty());
@@ -561,6 +653,7 @@ export function Cofanetti({
             country={draft.country}
             year={draft.year}
             onCoin={addFromPhoto}
+            onShot={(big, small) => void recognise(big, small)}
             onSheet={(year, title, coins) => setDraft((prev) => withGuess(prev, sheetGuess(year, title, coins), entries))}
             onThumbs={(thumbs) =>
               setDraft((prev) => ({
@@ -626,15 +719,7 @@ export function Cofanetti({
             </label>
             <label className="block text-sm font-medium" htmlFor="cf-anno">
               Anno
-              <input
-                id="cf-anno"
-                inputMode="numeric"
-                value={draft.year}
-                onChange={(event) =>
-                  setDraft({ ...draft, year: Number(event.target.value) || draft.year })
-                }
-                className={control}
-              />
+              <YearField id="cf-anno" year={draft.year} onYear={(year) => setDraft((prev) => ({ ...prev, year }))} className={control} />
             </label>
           </div>
           <label className="mt-3 block text-sm font-medium" htmlFor="cf-grado">
@@ -993,7 +1078,7 @@ export function Cofanetti({
             </button>
           </fieldset>
           <AutoPrices
-            subject={{ kind: draft.kind, country: draft.country, year: draft.year, title: draft.title, extras: seen?.guess?.extras ?? "" }}
+            subject={{ kind: draft.kind, country: draft.country, year: draft.year, title: draft.title, extras: seen?.guess?.extras ?? "", search: pieceSearch }}
             run={formRun}
             local={localPrice(draft, byId)}
             autoUse

@@ -8,7 +8,7 @@ import { COINS } from "@/data/coins";
 import { codeForCountry } from "@/data/entries";
 import { PRICE_DB_URL } from "@/data/price-db";
 import { coinPageUrl, parseCoinPage } from "@/lib/coin-page";
-import { catalogEbay, maShopsCoinUrl, maShopsForCoin, maShopsForSet, maShopsSetUrl, parseMaShops } from "@/lib/open-listings";
+import { catalogEbay, maShopsCoinUrl, maShopsForCoin, maShopsForSet, maShopsFree, maShopsFreeUrl, maShopsSetUrl, parseMaShops } from "@/lib/open-listings";
 import { dbBase, dbRows, VARIANT_LABEL } from "@/lib/price-db";
 import { AUTO_KINDS, catalogSetsUrl, parseSetsPage, rankCatalog, summarize, type AutoKind, type CatalogItem, type Listing, type PriceSummary } from "@/lib/set-match";
 
@@ -59,15 +59,16 @@ function coinCatalog(id: string, slug: string, html: string): CatalogItem[] {
 }
 
 export const findPrices = createServerFn({ method: "POST" })
-  .validator((input: { kind: string; country: string; year: number; title: string; extras?: string; id?: string }) => {
+  .validator((input: { kind: string; country: string; year: number; title: string; extras?: string; id?: string; search?: string }) => {
     const kind = (input?.kind === "moneta" || AUTO_KINDS.includes(input?.kind as AutoKind) ? input.kind : "altro") as AutoKind | "moneta";
     const country = String(input?.country ?? "").trim().slice(0, 80);
     const title = String(input?.title ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
     const extras = String(input?.extras ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
     const year = Number(input?.year);
-    if (!Number.isInteger(year) || year < 1999 || year > 2100 || (!country && !title)) throw new Error("Mancano paese, anno o titolo.");
+    if (!Number.isInteger(year) || year < 1 || year > 2100 || (!country && !title)) throw new Error("Mancano paese, anno o titolo.");
+    const search = String(input?.search ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
     const id = /^[a-z]{2}-\d{4}-\d+$/.test(String(input?.id ?? "")) ? String(input.id) : "";
-    return { kind, country, year, title, extras, id };
+    return { kind, country, year, title, extras, id, search };
   })
   .handler(async ({ data }): Promise<PricesResult> => {
     const key = JSON.stringify(data);
@@ -77,7 +78,7 @@ export const findPrices = createServerFn({ method: "POST" })
     const code = codeForCountry(data.country);
     const coin = data.kind === "moneta" && data.id ? COINS.find((item) => item.id === data.id) : undefined;
     const coinSlug = coin ? PRICE_DB_URL[coin.id] : undefined;
-    const setsUrl = data.kind === "moneta" || data.kind === "serie" || data.kind === "rotolino" ? null : catalogSetsUrl(code, data.year);
+    const setsUrl = data.kind === "moneta" || data.kind === "serie" || data.kind === "rotolino" || data.year < 1999 ? null : catalogSetsUrl(code, data.year);
     const setKind = data.kind === "divisionale" || data.kind === "proof" ? data.kind : null;
 
     const coinPagePromise = coinSlug ? fetchText(coinPageUrl(coinSlug), 12_000) : Promise.resolve(undefined);
@@ -102,7 +103,25 @@ export const findPrices = createServerFn({ method: "POST" })
               answered: maPage?.status === 200,
             };
           })()
-        : Promise.resolve({ listings: [], asked: false, answered: false });
+        : data.search
+          ? (async () => {
+              // Pezzi fuori catalogo: ricerca libera con le parole arrivate dal riconoscimento della foto.
+              const year = data.year > 0 ? data.year : null;
+              const maUrl = maShopsFreeUrl(data.search);
+              let maPage = maUrl ? await fetchText(maUrl, 10_000) : null;
+              let listings = maPage?.status === 200 ? maShopsFree(parseMaShops(maPage.text), year) : [];
+              // Troppe parole danno spesso zero risultati: seconda prova con le prime quattro (paese, valore, anno).
+              const shortUrl = listings.length === 0 ? maShopsFreeUrl(data.search.split(" ").slice(0, 4).join(" ")) : null;
+              if (shortUrl && shortUrl !== maUrl) {
+                const again = await fetchText(shortUrl, 10_000);
+                if (again?.status === 200) {
+                  maPage = again;
+                  listings = maShopsFree(parseMaShops(again.text), year);
+                }
+              }
+              return { listings, asked: Boolean(maUrl), answered: maPage?.status === 200 };
+            })()
+          : Promise.resolve({ listings: [], asked: false, answered: false });
 
     const [page, coinPage, open] = await Promise.all([
       setsUrl ? fetchText(setsUrl, 12_000) : Promise.resolve(undefined),

@@ -33,6 +33,8 @@ type Props = {
   onSheet?: (year: number, title: string, coins: number) => void;
   /** Cofanetti: miniature ritagliate dalla foto, per i pezzi che il catalogo non ha. */
   onThumbs?: (thumbs: string[]) => void;
+  /** Cofanetti: foto appena scelta, in copia leggibile e in copia piccola, per il riconoscimento automatico. */
+  onShot?: (big: string, small: string) => void;
 };
 
 function worthLabel(id: string): string {
@@ -72,7 +74,7 @@ function Choices({ ids, onPick }: { ids: { id: string }[]; onPick: (id: string) 
   );
 }
 
-export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhoto, onSheet, onThumbs }: Props) {
+export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhoto, onSheet, onThumbs, onShot }: Props) {
   const [shot, setShot] = useState<Shot | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -146,6 +148,12 @@ export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhot
         await saveShot(slot, next);
         if (mine !== token.current) return;
         setShot(next);
+        if (onShot) {
+          const copy = dataUrl;
+          void readableCopy(file)
+            .catch(() => copy)
+            .then((big) => onShot(big, copy));
+        }
         if (onPhoto) {
           const big = await readableCopy(file).catch(() => dataUrl);
           if (mine !== token.current) return;
