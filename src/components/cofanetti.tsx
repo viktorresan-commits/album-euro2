@@ -261,7 +261,7 @@ function pieceFromSeen(seen: SeenPiece, thumb: string | undefined): FreePiece {
 }
 
 const SEEN_ERRORS: Record<string, string> = {
-  credito: "Il riconoscimento automatico usa il credito AI Gateway del tuo account Vercel, che è finito o non è attivo. Intanto qui sotto puoi ritagliare le monete dalla foto e scrivere i dati a mano.",
+  credito: "Il riconoscimento automatico non è ancora attivo: Vercel dà un credito gratuito per l'AI Gateway, ma lo sblocca solo dopo che hai aggiunto una carta al tuo account. Intanto qui sotto puoi ritagliare le monete dalla foto e scrivere i dati a mano.",
   spento: "Il riconoscimento automatico non è attivo su questa copia dell'app. Qui sotto puoi ritagliare le monete dalla foto e scrivere i dati a mano.",
   nessuna: "Nella foto non riconosco monete o medaglie. Prova con una foto più vicina e nitida.",
 };
