@@ -124,10 +124,11 @@ export const identifyPhoto = createServerFn({ method: "POST" })
     if (!token) return { ok: false, reason: "spento", error: "Il riconoscimento automatico funziona solo sull'app pubblicata su Vercel." };
 
     // I modelli gratuiti sono spesso occupati: si provano uno dopo l'altro, e poi un secondo giro dopo una pausa.
-    const queue = fallbacks.length > 0 ? [model, ...fallbacks, model, ...fallbacks] : [model];
+    // Un giro solo: anche i tentativi falliti consumano il limite gratuito della giornata.
+    const queue = fallbacks.length > 0 ? [model, ...fallbacks] : [model];
     let last: SeenResult = { ok: false, reason: "errore", error: "Il servizio non ha risposto in tempo." };
     for (let turn = 0; turn < queue.length; turn += 1) {
-      if (turn > 0) await new Promise((resolve) => setTimeout(resolve, turn === queue.length / 2 ? 5000 : 1200));
+      if (turn > 0) await new Promise((resolve) => setTimeout(resolve, 1200));
       last = await askOnce(url, token, queue[turn], strict, data.image);
       if (last.ok || last.reason !== "errore") return last;
     }
@@ -158,8 +159,9 @@ async function askOnce(url: string, token: string, model: string, strict: boolea
         if (res.status === 402 || /credit|insufficient|payment|quota|billing|customer_verification/i.test(body)) {
           return { ok: false, reason: "credito", error: "Il credito AI Gateway dell'account Vercel è finito o non è attivo." };
         }
-        if (res.status === 429) return { ok: false, reason: "errore", error: "I modelli gratuiti sono occupati o il limite di oggi è finito: riprova tra poco." };
+        if (res.status === 429) return { ok: false, reason: "errore", error: "I modelli gratuiti che leggono le foto sono occupati in questo momento: riprova tra un po'." };
         if (res.status === 401 || res.status === 403) return { ok: false, reason: "spento", error: `Vercel non ha accettato l'identità del progetto (${res.status}).` };
+        if (res.status === 503) return { ok: false, reason: "errore", error: "I modelli gratuiti che leggono le foto sono fermi in questo momento: riprova tra un po'." };
         return { ok: false, reason: "errore", error: `Il servizio ha risposto ${res.status}.` };
       }
       const json = (await res.json()) as { model?: string; choices?: { message?: { content?: unknown } }[] };
