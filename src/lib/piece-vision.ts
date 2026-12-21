@@ -95,6 +95,7 @@ export const identifyPhoto = createServerFn({ method: "POST" })
     let url = "https://ai-gateway.vercel.sh/v1/chat/completions";
     let model = MODEL;
     let strict = true;
+    let fallbacks: string[] = [];
     let token = "";
     if (process.env.GROQ_API_KEY) {
       url = "https://api.groq.com/openai/v1/chat/completions";
@@ -103,7 +104,9 @@ export const identifyPhoto = createServerFn({ method: "POST" })
       strict = false;
     } else if (process.env.OPENROUTER_API_KEY) {
       url = "https://openrouter.ai/api/v1/chat/completions";
-      model = process.env.OPENROUTER_VISION_MODEL || "openrouter/free";
+      // Modelli gratuiti che leggono le immagini, in ordine: se il primo non risponde OpenRouter passa al successivo.
+      model = process.env.OPENROUTER_VISION_MODEL || "google/gemma-4-31b-it:free";
+      fallbacks = ["google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-super-vl:free"].filter((id) => id !== model).slice(0, 2);
       token = process.env.OPENROUTER_API_KEY;
       strict = false;
     } else {
@@ -126,6 +129,7 @@ export const identifyPhoto = createServerFn({ method: "POST" })
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model,
+          ...(fallbacks.length > 0 ? { models: [model, ...fallbacks] } : {}),
           temperature: 0,
           max_tokens: 1500,
           ...(strict ? { response_format: { type: "json_object" } } : {}),
