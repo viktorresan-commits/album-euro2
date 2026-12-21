@@ -603,3 +603,59 @@ body::after {
     inset 0 0 0 1px rgba(243, 208, 122, 0.22),
     0 10px 22px -14px rgba(0, 0, 0, 0.8);
 }
+
+/* La barra in basso deve leggersi sempre: sotto di lei la pagina sfuma nel nero. */
+nav[aria-label="Sezioni"]::before {
+  content: "";
+  position: absolute;
+  inset: -56px 0 0;
+  z-index: -1;
+  background: linear-gradient(180deg, transparent 0%, rgba(3, 7, 18, 0.82) 42%, #030712 78%);
+  pointer-events: none;
+}
+
+.app-nav {
+  background: linear-gradient(180deg, #17264f, #0a1330);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Cofanetti: una scatola con il coperchio dorato, le monete a ventaglio, il prezzo in basso a destra. */
+.set-card {
+  position: relative;
+  background:
+    radial-gradient(80% 60% at 100% 100%, rgba(243, 208, 122, 0.1), transparent 70%),
+    linear-gradient(170deg, #17274f, #0c1733 70%);
+  box-shadow:
+    inset 0 0 0 1px rgba(143, 160, 196, 0.14),
+    0 14px 30px -20px rgba(0, 0, 0, 0.9);
+}
+
+.set-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 22px auto;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(90deg, transparent, #f3d07a 20%, #f3d07a 80%, transparent);
+  opacity: 0.75;
+}
+
+.set-card-open {
+  box-shadow:
+    inset 0 0 0 1px rgba(243, 208, 122, 0.4),
+    0 18px 36px -18px rgba(0, 0, 0, 0.9);
+}
+
+.set-coin {
+  position: relative;
+  box-shadow:
+    0 0 0 1.5px var(--color-gold-deep),
+    0 0 0 3.5px #101d40,
+    0 4px 8px rgba(0, 0, 0, 0.5);
+}
+
+.set-summary {
+  background: linear-gradient(135deg, rgba(58, 44, 16, 0.75), rgba(20, 31, 66, 0.8));
+  box-shadow: inset 0 0 0 1px rgba(243, 208, 122, 0.3);
+}

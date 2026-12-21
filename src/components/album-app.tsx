@@ -47,8 +47,12 @@ function coinSrc(id) {
 function coinSrcSet(id) {
 	return `/coins/sm/${id}.webp 192w, /coins/${id}.webp 512w`;
 }
-function commonSrc(year) {
-	return year < 2007 ? "/coins/common-2002.webp" : "/coins/common-2007.webp";
+/** Carta vecchia fino al 2006; San Marino e Vaticano l'hanno tenuta anche sulle commemorative del 2007. */
+function oldMap(year, id = "") {
+	return year < 2007 || (year === 2007 && /^(sm|va)-/.test(id));
+}
+function commonSrc(year, id = "") {
+	return oldMap(year, id) ? "/coins/common-2002.webp" : "/coins/common-2007.webp";
 }
 function CoinFace({ id, alt, owned, className, mark, sizes = "96px", hero = false, year }) {
 	const [failed, setFailed] = useState(false);
@@ -1108,10 +1112,10 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 					<div className="min-h-0 flex-1 overflow-y-auto">
 						{coin.custom || coin.ordinary ? null : (
 							<div className="coin-stage relative -mt-4 px-4 pt-7 pb-2">
-								<Coin3D front={coinSrc(coin.id)} back={commonSrc(coin.year)} title={coin.title} onSide={setShownSide} />
+								<Coin3D front={coinSrc(coin.id)} back={commonSrc(coin.year, coin.id)} title={coin.title} onSide={setShownSide} />
 								<div className="mt-1 flex items-center justify-between gap-2">
 									<p className="text-[13px] text-muted" aria-live="polite">
-										{shownSide === "fronte" ? "Lato nazionale" : coin.year < 2007 ? "Lato comune 2002" : "Lato comune 2007"}
+										{shownSide === "fronte" ? "Lato nazionale" : oldMap(coin.year, coin.id) ? "Lato comune 2002" : "Lato comune 2007"}
 										<span className="text-muted-2">, tocca per girarla</span>
 									</p>
 									<button
@@ -1121,7 +1125,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 										onClick={() =>
 											shownSide === "fronte"
 												? onZoom({ src: coinSrc(coin.id), alt: `Lato nazionale di ${coin.title}`, caption: `${coin.country} ${coin.year} — lato nazionale`, code: coin.code })
-												: onZoom({ src: commonSrc(coin.year), alt: "Lato comune da 2 euro", caption: `${coin.year < 2007 ? "Lato comune 2002" : "Lato comune 2007"}`, code: "EU" })
+												: onZoom({ src: commonSrc(coin.year, coin.id), alt: "Lato comune da 2 euro", caption: `${oldMap(coin.year, coin.id) ? "Lato comune 2002" : "Lato comune 2007"}`, code: "EU" })
 										}
 									>
 										<ZoomIn className="size-3.5" aria-hidden="true" />
@@ -1348,7 +1352,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 										</SheetRow>
 										{coin.custom ? null : (
 											<SheetRow label="Lato comune">
-												<button type="button" className="min-h-11 shrink-0 px-1 text-sm text-gold" aria-label="Ingrandisci il lato comune" onClick={() => onZoom({ src: commonSrc(coin.year), alt: "Lato comune da 2 euro", caption: `${coin.year < 2007 ? "Lato comune 2002" : "Lato comune 2007"}`, code: "EU" })}>
+												<button type="button" className="min-h-11 shrink-0 px-1 text-sm text-gold" aria-label="Ingrandisci il lato comune" onClick={() => onZoom({ src: commonSrc(coin.year, coin.id), alt: "Lato comune da 2 euro", caption: `${oldMap(coin.year, coin.id) ? "Lato comune 2002" : "Lato comune 2007"}`, code: "EU" })}>
 													Guarda
 												</button>
 											</SheetRow>

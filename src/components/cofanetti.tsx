@@ -24,6 +24,7 @@ import {
 import { contentId, withMint } from "@/lib/content-id";
 import { catalogUnitInSet, mintPlan } from "@/lib/mint-variants";
 import { setSeriesPoints } from "@/lib/price-history";
+import { ChevronDown } from "lucide-react";
 import { PhotoMatch } from "@/components/photo-match";
 import { PriceChart } from "@/components/price-series";
 import { AutoPrices, type FoundPrice } from "@/components/auto-prices";
@@ -260,14 +261,47 @@ function SetFigures({
   const content = contentValue(set, byId, metal, holdings);
   const added = setContribution(set, { byId, metal, holdings });
   return (
-    <div className="max-w-[9.5rem] text-right">
-      <p className="font-display text-2xl tabular-nums text-gold">
+    <div className="max-w-[9.5rem] shrink-0 text-right">
+      <p className="font-display text-[22px] leading-tight tabular-nums text-gold">
         {added == null ? "—" : formatEUR(added)}
       </p>
       <p className="text-xs text-muted [overflow-wrap:anywhere]">
         {added == null ? "Manca il prezzo" : set.value != null ? (set.valueSource ? `${set.valueSource}${set.valueDate ? ` · ${shortDate(set.valueDate)}` : ""}` : "valore scritto da te") : content != null ? "somma del contenuto" : "prezzo pagato"}
       </p>
     </div>
+  );
+}
+
+/** In testa alla sezione: quanti sono e quanto aggiungono al totale. */
+function SetsSummary({ sets, byId, metal }: { sets: CoinSet[]; byId: Record<string, Entry>; metal: MetalBook }) {
+  const holdings = useCollection((s) => s.holdings);
+  if (sets.length === 0) return null;
+  let total = 0;
+  let priced = 0;
+  let coins = 0;
+  for (const set of sets) {
+    const added = setContribution({ ...set, freePieces: set.freePieces ?? [] }, { byId, metal, holdings });
+    if (added != null) {
+      total += added;
+      priced += 1;
+    }
+    coins += set.contents.length * Math.max(1, set.qty ?? 1);
+  }
+  return (
+    <dl className="set-summary mt-3 grid grid-cols-3 gap-2 rounded-3xl p-3 text-center">
+      <div>
+        <dd className="font-display text-2xl tabular-nums text-cream">{sets.length}</dd>
+        <dt className="text-xs text-muted">{sets.length === 1 ? "cofanetto" : "cofanetti"}</dt>
+      </div>
+      <div>
+        <dd className="font-display text-2xl tabular-nums text-cream">{coins}</dd>
+        <dt className="text-xs text-muted">monete dentro</dt>
+      </div>
+      <div>
+        <dd className="font-display text-2xl tabular-nums text-gold">{priced > 0 ? formatEUR(total) : "—"}</dd>
+        <dt className="text-xs text-muted">{priced < sets.length ? `valore di ${priced} su ${sets.length}` : "valore"}</dt>
+      </div>
+    </dl>
   );
 }
 
@@ -492,12 +526,13 @@ export function Cofanetti({
         <h2 className="font-display text-2xl">Cofanetti</h2>
         <button
           type="button"
-          className="min-h-11 rounded-full bg-gold px-3 text-sm font-medium text-ink"
+          className="min-h-11 rounded-full bg-gold px-4 text-sm font-medium text-ink"
           onClick={startNew}
         >
           Aggiungi cofanetto
         </button>
       </div>
+      <SetsSummary sets={sets} byId={byId} metal={metal} />
       <details className="album-worth mt-2 text-sm text-muted">
         <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 text-cream">
           <span className="grid size-6 place-items-center rounded-full text-xs text-muted ring-1 ring-line" aria-hidden="true">
@@ -991,40 +1026,42 @@ export function Cofanetti({
         {sets.map((set) => {
           const pieces = set.freePieces ?? [];
           return (
-            <li key={set.id} className="mt-3 rounded-3xl border border-line bg-surface p-3.5">
-              <button type="button" className="w-full text-left" onClick={() => setOpenId(openId === set.id ? null : set.id)}>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] tracking-[0.14em] text-gold uppercase">
-                      {SET_KINDS.find((kind) => kind.id === set.kind)?.label}
-                    </p>
-                    <h3 className="mt-1 font-display text-lg leading-tight">{set.title}</h3>
-                    <p className="mt-1 text-sm text-muted">
-                      {set.country || "Paese non indicato"} · {set.year}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <SetFigures set={{ ...set, freePieces: pieces }} byId={byId} metal={metal} />
-                  </div>
+            <li key={set.id} className={"set-card mt-3 rounded-3xl p-4" + (openId === set.id ? " set-card-open" : "")}>
+              <button type="button" className="w-full text-left" aria-expanded={openId === set.id} onClick={() => setOpenId(openId === set.id ? null : set.id)}>
+                <div className="flex items-center gap-2 text-[13px]">
+                  <span className="rounded-full bg-gold/15 px-2.5 py-1 font-medium text-gold">{SET_KINDS.find((kind) => kind.id === set.kind)?.label}</span>
+                  <span className="min-w-0 flex-1 truncate text-muted">
+                    {set.country ? `${set.country}, ` : ""}
+                    <span className="tabular-nums">{set.year}</span>
+                  </span>
+                  <ChevronDown className={"size-5 shrink-0 text-muted transition-transform " + (openId === set.id ? "rotate-180" : "")} aria-hidden="true" />
                 </div>
-                {set.contents.length > 0 ? (
-                  <div className="mt-3 flex items-center gap-1">
-                    {set.contents.slice(0, 6).map((raw) => {
-                      const id = contentId(raw).id;
-                      return (
-                        <img
-                          key={raw}
-                          src={`/coins/sm/${id}.webp`}
-                          alt=""
-                          className="size-9 rounded-full bg-ink object-cover ring-1 ring-line"
-                        />
-                      );
-                    })}
-                    {set.contents.length > 6 ? (
-                      <span className="ml-1 text-sm text-muted">+{set.contents.length - 6}</span>
-                    ) : null}
-                  </div>
-                ) : null}
+                <h3 className="mt-2.5 line-clamp-2 font-display text-[19px] leading-snug">{set.title}</h3>
+                <div className="mt-3 flex items-end justify-between gap-3">
+                  {set.contents.length > 0 ? (
+                    <div className="flex min-w-0 items-center">
+                      {set.contents.slice(0, 5).map((raw, index) => {
+                        const id = contentId(raw).id;
+                        return (
+                          <img
+                            key={raw}
+                            src={`/coins/sm/${id}.webp`}
+                            alt=""
+                            loading="lazy"
+                            className={"set-coin size-11 shrink-0 rounded-full bg-cream object-cover" + (index > 0 ? " -ml-3.5" : "")}
+                            style={{ zIndex: 5 - index }}
+                          />
+                        );
+                      })}
+                      <span className="ml-2.5 text-[13px] whitespace-nowrap text-muted tabular-nums">
+                        {set.contents.length} monet{set.contents.length === 1 ? "a" : "e"}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-[13px] text-muted-2">Nessuna moneta collegata</span>
+                  )}
+                  <SetFigures set={{ ...set, freePieces: pieces }} byId={byId} metal={metal} />
+                </div>
               </button>
               {openId === set.id ? (
                 <>

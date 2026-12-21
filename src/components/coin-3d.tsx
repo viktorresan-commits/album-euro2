@@ -9,6 +9,105 @@ type Props = {
 };
 
 const TAU = Math.PI * 2;
+const FACE = 1024;
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(src));
+    img.src = src;
+  });
+}
+
+/**
+ * Prepara una faccia: ritaglia la moneta sul suo bordo (le foto hanno margini bianchi diversi, e fronte e retro
+ * devono combaciare), la porta a 1024 punti, ne rinforza i contorni e ricava dal chiaroscuro una mappa del rilievo.
+ */
+async function prepareFace(src: string): Promise<{ color: HTMLCanvasElement; relief: HTMLCanvasElement }> {
+  const img = await loadImage(src);
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  const probe = document.createElement("canvas");
+  probe.width = w;
+  probe.height = h;
+  const pctx = probe.getContext("2d", { willReadFrequently: true });
+  if (!pctx) throw new Error("canvas");
+  pctx.drawImage(img, 0, 0);
+  const px = pctx.getImageData(0, 0, w, h).data;
+  let x0 = w;
+  let x1 = -1;
+  let y0 = h;
+  let y1 = -1;
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const i = (y * w + x) * 4;
+      if (Math.min(px[i], px[i + 1], px[i + 2]) < 232) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < 0) {
+    x0 = 0;
+    y0 = 0;
+    x1 = w - 1;
+    y1 = h - 1;
+  }
+  // Una moneta tagliata dal bordo della foto dà un riquadro non quadrato: vale il lato più lungo.
+  const r = (Math.max(x1 - x0, y1 - y0) + 1) / 2 * 0.99;
+  const cx = x1 - x0 >= y1 - y0 ? (x0 + x1 + 1) / 2 : x0 === 0 ? x1 + 1 - r / 0.99 : x0 + r / 0.99;
+  const cy = y1 - y0 >= x1 - x0 ? (y0 + y1 + 1) / 2 : y0 === 0 ? y1 + 1 - r / 0.99 : y0 + r / 0.99;
+
+  const color = document.createElement("canvas");
+  color.width = FACE;
+  color.height = FACE;
+  const ctx = color.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("canvas");
+  ctx.fillStyle = "#b9b4a6";
+  ctx.fillRect(0, 0, FACE, FACE);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2, 0, 0, FACE, FACE);
+
+  // Contorni più netti: maschera di contrasto su un passaggio sfocato dello stesso disegno.
+  const soft = document.createElement("canvas");
+  soft.width = FACE;
+  soft.height = FACE;
+  const sctx = soft.getContext("2d", { willReadFrequently: true });
+  if (!sctx) throw new Error("canvas");
+  sctx.filter = "blur(2.2px)";
+  sctx.drawImage(color, 0, 0);
+  const sharp = ctx.getImageData(0, 0, FACE, FACE);
+  const blur = sctx.getImageData(0, 0, FACE, FACE).data;
+  const relief = document.createElement("canvas");
+  relief.width = FACE;
+  relief.height = FACE;
+  const rctx = relief.getContext("2d");
+  if (!rctx) throw new Error("canvas");
+  const high = rctx.createImageData(FACE, FACE);
+  const d = sharp.data;
+  for (let i = 0; i < d.length; i += 4) {
+    let detail = 0;
+    for (let c = 0; c < 3; c += 1) {
+      const diff = d[i + c] - blur[i + c];
+      detail += diff;
+      d[i + c] = Math.max(0, Math.min(255, d[i + c] + diff * 0.9));
+    }
+    // Rilievo: il chiaroscuro largo più il dettaglio fine, così le incisioni prendono luce quando la giri.
+    const lum = (blur[i] * 3 + blur[i + 1] * 6 + blur[i + 2]) / 10;
+    const v = Math.max(0, Math.min(255, 128 + (lum - 128) * 0.55 + detail * 0.9));
+    high.data[i] = v;
+    high.data[i + 1] = v;
+    high.data[i + 2] = v;
+    high.data[i + 3] = 255;
+  }
+  ctx.putImageData(sharp, 0, 0);
+  rctx.putImageData(high, 0, 0);
+  return { color, relief };
+}
 
 /**
  * La moneta vera in 3D: due facce, bordo zigrinato, riflessi. Si gira col dito; un tocco la ribalta.
@@ -34,7 +133,7 @@ export function Coin3D({ front, back, title, onSide }: Props) {
       const { RoomEnvironment } = await import("three/examples/jsm/environments/RoomEnvironment.js");
       if (dead) return;
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 0.92;
@@ -55,18 +154,22 @@ export function Coin3D({ front, back, title, onSide }: Props) {
       rim.position.set(3, -1.5, -3);
       scene.add(rim);
 
-      const loader = new THREE.TextureLoader();
-      const load = (src: string) =>
-        new Promise<import("three").Texture>((resolve, reject) => loader.load(src, resolve, undefined, reject));
-      const [frontMap, backMap] = await Promise.all([load(front), load(back)]);
+      const [frontFace, backFace] = await Promise.all([prepareFace(front), prepareFace(back)]);
       if (dead) {
         renderer.dispose();
         return;
       }
-      for (const map of [frontMap, backMap]) {
-        map.colorSpace = THREE.SRGBColorSpace;
-        map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-      }
+      const sharpness = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+      const asMap = (canvas: HTMLCanvasElement, colour: boolean) => {
+        const map = new THREE.CanvasTexture(canvas);
+        if (colour) map.colorSpace = THREE.SRGBColorSpace;
+        map.anisotropy = sharpness;
+        return map;
+      };
+      const frontMap = asMap(frontFace.color, true);
+      const backMap = asMap(backFace.color, true);
+      const frontRelief = asMap(frontFace.relief, false);
+      const backRelief = asMap(backFace.relief, false);
 
       // Zigrinatura del bordo: righe verticali fitte, come sul contorno della 2 euro.
       const reed = document.createElement("canvas");
@@ -85,12 +188,12 @@ export function Coin3D({ front, back, title, onSide }: Props) {
 
       const thick = 0.17;
       const coin = new THREE.Group();
-      const faceMat = (map: import("three").Texture) =>
-        new THREE.MeshStandardMaterial({ map, metalness: 0.42, roughness: 0.42, envMapIntensity: 0.85 });
+      const faceMat = (map: import("three").Texture, relief: import("three").Texture) =>
+        new THREE.MeshStandardMaterial({ map, bumpMap: relief, bumpScale: 2.4, metalness: 0.48, roughness: 0.4, envMapIntensity: 0.85 });
       const face = new THREE.CircleGeometry(1, 96);
-      const a = new THREE.Mesh(face, faceMat(frontMap));
+      const a = new THREE.Mesh(face, faceMat(frontMap, frontRelief));
       a.position.z = thick / 2;
-      const b = new THREE.Mesh(face, faceMat(backMap));
+      const b = new THREE.Mesh(face, faceMat(backMap, backRelief));
       b.position.z = -thick / 2;
       b.rotation.y = Math.PI;
       const edgeGeo = new THREE.CylinderGeometry(1, 1, thick, 96, 1, true);
@@ -236,6 +339,8 @@ export function Coin3D({ front, back, title, onSide }: Props) {
         (b.material as import("three").Material).dispose();
         frontMap.dispose();
         backMap.dispose();
+        frontRelief.dispose();
+        backRelief.dispose();
         reedMap.dispose();
         envTarget.dispose();
         pmrem.dispose();
@@ -260,7 +365,7 @@ export function Coin3D({ front, back, title, onSide }: Props) {
       role="button"
       tabIndex={0}
       aria-label={`${title}: stai guardando il ${side}. Tocca per girarla, trascina per ruotarla.`}
-      className="coin-stage-3d relative mx-auto size-[212px] cursor-grab touch-pan-y select-none outline-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-gold"
+      className="coin-stage-3d relative mx-auto size-[252px] cursor-grab touch-pan-y select-none outline-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-gold"
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -269,7 +374,7 @@ export function Coin3D({ front, back, title, onSide }: Props) {
       }}
     >
       {ready ? null : (
-        <span className="coin-hero absolute inset-[26px] grid place-items-center overflow-hidden rounded-full bg-cream">
+        <span className="coin-hero absolute inset-[32px] grid place-items-center overflow-hidden rounded-full bg-cream">
           <img src={front} alt="" className="size-full object-cover" />
         </span>
       )}
