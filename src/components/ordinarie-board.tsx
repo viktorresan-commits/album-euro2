@@ -1,5 +1,6 @@
 import { Flag } from "@/components/flags";
 import { ORDINARY_FACES } from "@/data/ordinarie";
+import { ordinaryImg } from "@/data/ordinarie-img";
 import { MINT_CITY } from "@/data/facts";
 import { holdingOf, type Holding } from "@/lib/collection";
 
@@ -42,7 +43,7 @@ export function OrdinaryBoard({
     <div className="mt-4">
       <h2 className="font-display text-2xl">Ordinarie</h2>
       <p className="mt-1 text-sm text-muted">
-        Faccia nazionale, non commemorativa. Il valore è 2 €, salvo un prezzo tuo o una quotazione. Senza immagine resta la lettera.
+        Faccia nazionale, non commemorativa. Il valore è 2 €, salvo un prezzo tuo o una quotazione. Per ogni faccia vedi dritto e rovescio; aprendo un anno la moneta si gira in 3D. Foto delle facce nazionali: Banca centrale europea.
       </p>
       <ul className="mt-3">
         {visible.map((face) => {
@@ -50,7 +51,10 @@ export function OrdinaryBoard({
           return (
             <li key={face.id} className="mt-3 rounded-3xl border border-line bg-surface p-3.5">
               <div className="flex items-start gap-3">
-                <img src={face.start < 2007 ? "/coins/common-2002.webp" : "/coins/common-2007.webp"} alt="" className="size-14 shrink-0 rounded-full bg-cream object-cover ring-1 ring-line" />
+                <span className="flex shrink-0 items-center" aria-hidden="true">
+                  {ordinaryImg(face.id) ? <img src={ordinaryImg(face.id, true) as string} alt="" loading="lazy" className="set-coin relative z-[1] size-16 rounded-full bg-cream object-cover" /> : null}
+                  <img src={face.start < 2007 ? "/coins/common-2002.webp" : "/coins/common-2007.webp"} alt="" loading="lazy" className={"size-14 rounded-full bg-cream object-cover ring-1 ring-line" + (ordinaryImg(face.id) ? " -ml-4" : "")} />
+                </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <Flag code={face.code} className="h-4 w-6" />

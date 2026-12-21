@@ -11,6 +11,7 @@ import { holdScroll, leaveView, onViewBack, useBackClose } from "@/lib/back-stac
 import { COINS } from "@/data/coins";
 import { mergeEntries, ordinaryEntries } from "@/data/entries";
 import { ORDINARY_FACES } from "@/data/ordinarie";
+import { ordinaryImg } from "@/data/ordinarie-img";
 import { albumTotals, setContribution } from "@/data/album-totals";
 import { circulatedUnit, formatEUR, formatFace, gradeUnit, latestSighting, marketQuote, quotedUnit, valueOrigin } from "@/data/values";
 import { backupSummary, exportBackup, parseBackup } from "@/lib/backup";
@@ -50,7 +51,8 @@ function coinSrcSet(id) {
 }
 /** Carta vecchia fino al 2006; San Marino e Vaticano l'hanno tenuta anche sulle commemorative del 2007. */
 function oldMap(year, id = "") {
-	return year < 2007 || (year === 2007 && /^(sm|va)-/.test(id));
+	// Sulle monete ordinarie la carta nuova arriva nel 2008 per Italia, San Marino, Vaticano, Austria e Portogallo (fonte: BCE).
+	return year < 2007 || (year === 2007 && /^((sm|va)-|ord-(it|sm|va|at|pt)-)/.test(id));
 }
 function commonSrc(year, id = "") {
 	return oldMap(year, id) ? "/coins/common-2002.webp" : "/coins/common-2007.webp";
@@ -62,7 +64,7 @@ function CoinFace({ id, alt, owned, className, mark, sizes = "96px", hero = fals
 	const imgRef = useRef(null);
 	const retryTimer = useRef(0);
 	const code = mark || id.slice(0, 2).toUpperCase();
-	const src = mark && year ? commonSrc(year) : coinSrc(id);
+	const src = ordinaryImg(id) ?? (mark && year ? commonSrc(year) : coinSrc(id));
 	const retry = () => {
 		window.clearTimeout(retryTimer.current);
 		if (attempt >= 3) {
@@ -1100,6 +1102,9 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 	const boxes = sets.filter((item) => item.qty > 0 && item.contents.includes(coin.id));
 	const [tab, setTab] = useState(qty > 0 ? "mia" : "scheda");
 	const [shownSide, setShownSide] = useState("fronte");
+	// Le ordinarie con la foto della faccia nazionale hanno la stessa moneta 3D delle commemorative.
+	const frontSrc = coin.ordinary ? ordinaryImg(coin.id) : coinSrc(coin.id);
+	const has3d = !coin.custom && Boolean(frontSrc);
 	const [priceDraft, setPriceDraft] = useState(holding.valueOverride != null ? String(holding.valueOverride).replace(".", ",") : "");
 	const [paidDraft, setPaidDraft] = useState(holding.paid != null ? String(holding.paid).replace(".", ",") : "");
 	useEffect(() => {
@@ -1154,9 +1159,9 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 				<motion.div initial={{ y: "100%" }} animate={{ y: 0 }} transition={SHEET_SPRING} className="sheet-body fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl outline-none">
 					<span className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#3a4d80]" aria-hidden="true" />
 					<div className="min-h-0 flex-1 overflow-y-auto">
-						{coin.custom || coin.ordinary ? null : (
+						{!has3d ? null : (
 							<div className="coin-stage relative -mt-4 px-4 pt-7 pb-2">
-								<Coin3D front={coinSrc(coin.id)} back={commonSrc(coin.year, coin.id)} title={coin.title} onSide={setShownSide} />
+								<Coin3D front={frontSrc} back={commonSrc(coin.year, coin.id)} title={coin.title} onSide={setShownSide} />
 								<div className="mt-1 flex items-center justify-between gap-2">
 									<p className="text-[13px] text-muted" aria-live="polite">
 										{shownSide === "fronte" ? "Lato nazionale" : oldMap(coin.year, coin.id) ? "Lato comune 2002" : "Lato comune 2007"}
@@ -1168,7 +1173,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 										aria-label={shownSide === "fronte" ? `Ingrandisci il lato nazionale di ${coin.title}` : "Ingrandisci il retro, il lato comune"}
 										onClick={() =>
 											shownSide === "fronte"
-												? onZoom({ src: coinSrc(coin.id), alt: `Lato nazionale di ${coin.title}`, caption: `${coin.country} ${coin.year} — lato nazionale`, code: coin.code })
+												? onZoom({ src: frontSrc, alt: `Lato nazionale di ${coin.title}`, caption: `${coin.country} ${coin.year} — lato nazionale`, code: coin.code })
 												: onZoom({ src: commonSrc(coin.year, coin.id), alt: "Lato comune da 2 euro", caption: `${oldMap(coin.year, coin.id) ? "Lato comune 2002" : "Lato comune 2007"}`, code: "EU" })
 										}
 									>
@@ -1179,7 +1184,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 							</div>
 						)}
 						<div className="flex items-start gap-3.5 pt-1 pr-2 pl-5">
-							{coin.custom || coin.ordinary ? (
+							{!has3d ? (
 								<span className="mt-2 shrink-0">
 									<CoinFace id={coin.id} alt="" hero className="size-24" sizes="96px" mark={coin.ordinary ? coin.code : coin.medal ? "Med" : formatFace(coin.face).replace(/\s*€/, "")} year={coin.year} />
 								</span>
