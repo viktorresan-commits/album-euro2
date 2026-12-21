@@ -1396,7 +1396,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 										<details className="mt-3 text-sm">
 											<summary className="min-h-11 cursor-pointer py-2.5 text-gold">Come leggere queste cifre</summary>
 											<p className="pb-2 text-[13px] leading-relaxed text-muted">
-												Nominale {formatFace(coin.face)}. Fior di conio è il valore di catalogo: una media di negozi, portali e aste per monete non circolate, non un pezzo venduto. Per le monete circolate non esiste un listino: stimo il 40% del valore di catalogo, mai meno del facciale. Così una moneta comune resta a 2 € e una rara resta ben sopra. Il tuo prezzo sostituisce queste cifre nel totale dell'album.
+												Nominale {formatFace(coin.face)}. Fior di conio è il valore di catalogo: una media di negozi, portali e aste per monete non circolate, non un pezzo venduto. Una moneta circolata vale il facciale finché non viene venduta: se ne hai visto o ottenuto un prezzo più alto, scrivilo e conta quello. Il tuo prezzo sostituisce queste cifre nel totale dell'album.
 											</p>
 										</details>
 									</>

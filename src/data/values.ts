@@ -118,15 +118,12 @@ function circulatedFrom(uncirculated: number, face: number): number {
 }
 
 /**
- * Quanto vale circolata. Una moneta comune torna al facciale; una rara resta ben sopra.
- * Parte dalla quotazione a mano, poi dal catalogo, poi dalla formula sulla tiratura.
+ * Quanto vale circolata: il facciale. Una 2 euro che ha girato vale 2 euro finché qualcuno non la paga di più;
+ * quel «di più» entra solo con un prezzo visto o scritto a mano, mai con una stima.
  */
 export function circulatedUnit(coin: Priced): number {
-  const face = coin.face ?? FACE_VALUE;
   if (coin.medal) return 0;
-  if (coin.ordinary || coin.custom) return face;
-  const top = MARKET[coin.id]?.price ?? dbBase(coin.id)?.p ?? catalogValue(coin);
-  return circulatedFrom(top, face);
+  return coin.face ?? FACE_VALUE;
 }
 
 export function estimatedUnit(coin: Priced, grade: Grade | null, override: number | null): number {

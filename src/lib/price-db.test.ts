@@ -30,9 +30,9 @@ test("la valutazione usa il catalogo, ma lascia stare la moneta circolata e il p
   const base = dbBase("it-2004-1")!;
   assert.deepEqual(quotedUnit(coin, null, null), { price: base.p, kind: "mercato" });
   const empty = { qty: 1, grade: null, forTrade: false, note: "", valueOverride: null, paid: null, paidAt: null, sightings: [], mints: [], addedAt: null, history: [] };
-  // Circolata: 40% del catalogo, mai sotto il facciale. È una stima, non una quotazione.
+  // Circolata: vale il facciale finché non c'è un prezzo vero.
   assert.deepEqual(quotedUnit(coin, { ...empty, grade: "circolata" } as never, "circolata"), { price: circulatedUnit(coin), kind: "stima" });
-  assert.equal(circulatedUnit(coin), Math.max(2, Math.round(base.p * 0.4 * 2) / 2));
+  assert.equal(circulatedUnit(coin), 2);
   assert.equal(quotedUnit(coin, { ...empty, valueOverride: 9 } as never, null).price, 9);
   const proof = dbProof("it-2019-1");
   assert.ok(proof);
@@ -41,11 +41,10 @@ test("la valutazione usa il catalogo, ma lascia stare la moneta circolata e il p
   assert.equal(marketQuote("mc-2007-1")?.source, "euro-muenzen.tv");
 });
 
-test("una moneta rara circolata resta sopra il facciale, una comune no", () => {
+test("una moneta circolata vale il facciale, anche se rara; fior di conio vale la quotazione", () => {
   const grace = { id: "mc-2007-1", code: "MC", year: 2007 };
   const worn = circulatedUnit(grace);
-  assert.equal(worn, Math.round(marketQuote("mc-2007-1")!.price * 0.4));
-  assert.ok(worn > 1000);
+  assert.equal(worn, 2);
   const held = { qty: 1, grade: "circolata", forTrade: false, note: "", valueOverride: null, paid: null, paidAt: null, sightings: [], mints: [], addedAt: null, history: [] };
   assert.deepEqual(quotedUnit(grace, held as never, "circolata"), { price: worn, kind: "stima" });
   assert.equal(gradeUnit(grace, "fdc"), marketQuote("mc-2007-1")!.price);

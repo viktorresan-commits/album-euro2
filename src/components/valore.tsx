@@ -8,7 +8,7 @@ import { rarityOf } from "@/data/rarity";
 import { CompositionBar, CountryBars, HistoryChart, RarityBars, YearBars } from "@/components/value-chart";
 import { addDays, addedValueOf, decomposeValue, pointValue, sliceHistory, todayISO, topRisers } from "@/lib/album-insights";
 import { holdingOf, useCollection, type CoinSet, type Holding } from "@/lib/collection";
-import { mintPlan } from "@/lib/mint-variants";
+import { ordinaryImg } from "@/data/ordinarie-img";
 import { albumQuoteCoverage, seriesPoints } from "@/lib/price-history";
 
 type Span = "6m" | "1y" | "all";
@@ -16,6 +16,20 @@ type Span = "6m" | "1y" | "all";
 function signed(value: number) {
   if (value > 0) return `+${formatEUR(value)}`;
   return formatEUR(value);
+}
+
+/** Andamento in piccolo: una linea, senza assi. Verde se sale, rossa se scende. */
+function MiniTrend({ values, down }: { values: number[]; down?: boolean }) {
+  if (values.length < 2) return <span className="w-14 shrink-0" aria-hidden="true" />;
+  const min = Math.min(...values);
+  const span = Math.max(...values) - min || 1;
+  const falling = down ?? values[values.length - 1] < values[0];
+  const points = values.map((value, index) => `${((index / (values.length - 1)) * 52 + 2).toFixed(1)},${(22 - ((value - min) / span) * 18).toFixed(1)}`).join(" ");
+  return (
+    <svg viewBox="0 0 56 26" className="h-7 w-14 shrink-0" aria-hidden="true">
+      <polyline fill="none" stroke={falling ? "#ff9a8a" : "#7fd6a0"} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" points={points} />
+    </svg>
+  );
 }
 
 function YearValue({ rows }: { rows: { year: number; value: number; quoted: number; estimated: number }[] }) {
@@ -185,35 +199,96 @@ export function Valore({
 
   const quoteLine = useMemo(() => albumQuoteCoverage(entries, holdings), [entries, holdings]);
 
-  const moves = useMemo(() => {
-    const rows: { id: string; title: string; pct: number }[] = [];
+  // Andamento di ogni moneta che hai: tutti i prezzi veri in ordine, e il passo dall'inizio alla fine.
+  // Il confronto parte dal primo prezzo di mercato, non dal facciale: altrimenti ogni moneta «sale» del mille per cento.
+  const holdingsRows = useMemo(() => {
+    const out: { id: string; title: string; country: string; qty: number; unit: number; total: number; series: number[]; dates: string[]; delta: number; pct: number | null }[] = [];
     for (const coin of entries) {
-      if (coin.custom || coin.medal) continue;
+      if (coin.medal) continue;
       const holding = holdingOf(holdings, coin.id);
-      const letters: (string | null)[] = [null, ...(mintPlan(coin.id)?.map((row) => row.letter) ?? [])];
-      for (const letter of letters) {
-        const points = seriesPoints(coin, holding, letter);
-        const later = points.slice(1).filter((point) => point.source !== "facciale");
-        if (later.length === 0 || points[0].price <= 0) continue;
-        const to = later[later.length - 1].price;
-        rows.push({
-          id: letter ? `${coin.id}@${letter}` : coin.id,
-          title: letter ? `${coin.title} ${letter}` : coin.title,
-          pct: ((to - points[0].price) / points[0].price) * 100,
-        });
-      }
+      if (holding.qty < 1) continue;
+      const unit = quotedUnit(coin, holding, holding.grade).price;
+      const real = coin.custom ? [] : seriesPoints(coin, holding, null).filter((point) => point.source !== "facciale" && point.price > 0);
+      const first = real[0];
+      const last = real[real.length - 1];
+      const moved = real.length >= 2 && first.price > 0;
+      out.push({
+        id: coin.id,
+        title: coin.title,
+        country: coin.country,
+        qty: holding.qty,
+        unit,
+        total: unit * holding.qty,
+        series: real.map((point) => point.price),
+        dates: real.map((point) => point.date),
+        delta: moved ? last.price - first.price : 0,
+        pct: moved ? ((last.price - first.price) / first.price) * 100 : null,
+      });
     }
-    return rows;
+    return out.sort((x, y) => y.total - x.total);
   }, [entries, holdings]);
-  const climbed = [...moves].filter((row) => row.pct > 0).sort((a, b) => b.pct - a.pct).slice(0, 5);
-  const fallen = [...moves].filter((row) => row.pct < 0).sort((a, b) => a.pct - b.pct).slice(0, 5);
+  const top = holdingsRows.slice(0, 6);
+  const climbed = holdingsRows.filter((row) => row.delta > 0.005).sort((x, y) => y.delta - x.delta).slice(0, 5);
+  const fallen = holdingsRows.filter((row) => row.delta < -0.005).sort((x, y) => x.delta - y.delta).slice(0, 5);
+  const market = totals.high;
+  const sure = totals.nominal + totals.sets.value;
+  const extra = Math.max(0, market - sure);
+  const slices = [
+    { label: "Commemorative", value: totals.commemorative.high, color: "#f3d07a" },
+    { label: "Ordinarie", value: totals.ordinary.high, color: "#7aa2e3" },
+    { label: "Cofanetti", value: totals.sets.value, color: "#e9e2cf" },
+  ];
+  const sliceSum = slices.reduce((sum, part) => sum + part.value, 0);
 
   return (
     <div>
-      <h2 className="font-display text-[26px] leading-tight">Valore</h2>
-      <p className="mt-2 font-display text-4xl leading-tight break-words tabular-nums text-gold">
-        da {formatEUR(totals.low)} a {formatEUR(totals.high)}
-      </p>
+      <h2 className="font-display text-[26px] leading-tight">Il tuo portafoglio</h2>
+      <section className="wallet-card relative mt-3 overflow-hidden rounded-3xl p-4" aria-label="Valore della collezione">
+        <p className="text-[13px] text-muted">Valore di mercato</p>
+        <p className="mt-0.5 font-display text-[40px] leading-none break-words tabular-nums text-gold">{formatEUR(market)}</p>
+        <p className="mt-1.5 text-[13px] leading-snug text-muted">Quanto chiedono oggi negozi e aste per pezzi come i tuoi. Non è denaro in tasca finché non vendi.</p>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <div className="rounded-2xl bg-ink/45 px-3 py-2.5 ring-1 ring-line">
+            <p className="text-xs text-muted">Valore sicuro</p>
+            <p className="font-display text-[22px] leading-tight tabular-nums text-cream">{formatEUR(sure)}</p>
+            <p className="text-[11px] leading-snug text-muted-2">Facciale delle monete{totals.sets.value > 0 ? " più i cofanetti" : ""}: una 2 euro vale sempre 2 euro</p>
+          </div>
+          <div className="rounded-2xl bg-ink/45 px-3 py-2.5 ring-1 ring-line">
+            <p className="text-xs text-muted">In più, se vendi bene</p>
+            <p className={"font-display text-[22px] leading-tight tabular-nums " + (extra > 0 ? "text-[#7fd6a0]" : "text-cream")}>{extra > 0 ? `+${formatEUR(extra)}` : "—"}</p>
+            <p className="text-[11px] leading-snug text-muted-2">Differenza tra mercato e valore sicuro</p>
+          </div>
+        </div>
+        {sliceSum > 0 ? (
+          <div className="mt-4 flex items-center gap-4">
+            <svg viewBox="0 0 42 42" className="size-[104px] shrink-0 -rotate-90" role="img" aria-label="Come è diviso il valore">
+              <circle cx="21" cy="21" r="15.915" fill="none" stroke="rgba(143,160,196,0.18)" strokeWidth="5.5" />
+              {(() => {
+                let offset = 0;
+                return slices.filter((part) => part.value > 0).map((part) => {
+                  const share = (part.value / sliceSum) * 100;
+                  const node = <circle key={part.label} cx="21" cy="21" r="15.915" fill="none" stroke={part.color} strokeWidth="5.5" strokeDasharray={`${Math.max(share - 0.8, 0.5)} ${100 - Math.max(share - 0.8, 0.5)}`} strokeDashoffset={-offset} />;
+                  offset += share;
+                  return node;
+                });
+              })()}
+            </svg>
+            <ul className="min-w-0 flex-1">
+              {slices.map((part) => (
+                <li key={part.label} className="py-1 text-sm">
+                  <span className="flex items-center gap-2">
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ background: part.color }} aria-hidden="true" />
+                    <span className="text-cream">{part.label}</span>
+                  </span>
+                  <span className="block pl-[18px] text-[13px] tabular-nums text-muted">
+                    {part.value > 0 ? `${formatEUR(part.value)} · ${Math.round((part.value / sliceSum) * 100)}%` : "—"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </section>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button type="button" className="min-h-12 rounded-full bg-gold px-3 text-[15px] font-semibold text-ink" onClick={onHistory}>
           Storico e database
@@ -222,20 +297,35 @@ export function Valore({
           Classifica
         </button>
       </div>
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        {[
-          { label: "Commemorative", value: totals.commemorative.high },
-          { label: "Ordinarie", value: totals.ordinary.high },
-          { label: "Cofanetti", value: totals.sets.value },
-        ].map((tile) => (
-          <div key={tile.label} className="min-w-0 rounded-2xl bg-surface px-2.5 py-2 ring-1 ring-line">
-            <p className="truncate text-[10px] tracking-[0.04em] text-muted uppercase">{tile.label}</p>
-            <p className={"truncate font-display text-lg tabular-nums " + (tile.value > 0 ? "text-cream" : "text-muted-2")}>
-              {tile.value > 0 ? formatEUR(tile.value) : "—"}
-            </p>
-          </div>
-        ))}
-      </div>
+      {top.length > 0 ? (
+        <section className="mt-5" aria-label="I pezzi che pesano di più">
+          <h3 className="font-display text-xl">I pezzi che pesano di più</h3>
+          <ul className="mt-2">
+            {top.map((row) => (
+              <li key={row.id} className="mt-2 min-w-0">
+                <button type="button" className="set-card flex w-full min-w-0 items-center gap-3 rounded-2xl p-3 text-left" onClick={() => onOpen(row.id)}>
+                  <img src={ordinaryImg(row.id, true) ?? `/coins/sm/${row.id}.webp`} alt="" loading="lazy" className="set-coin size-12 shrink-0 rounded-full bg-cream object-cover" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] text-cream">{row.title}</span>
+                    <span className="block text-xs text-muted tabular-nums">
+                      {row.country}{row.qty > 1 ? ` · ${row.qty} pezzi` : ""} · {market > 0 ? `${Math.max(1, Math.round((row.total / market) * 100))}% del totale` : ""}
+                    </span>
+                    <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-[#16244a]" aria-hidden="true">
+                      <span className="block h-full rounded-full bg-gold" style={{ width: `${Math.max(3, Math.min(100, (row.total / (top[0].total || 1)) * 100))}%` }} />
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block font-display text-lg leading-tight tabular-nums text-gold">{formatEUR(row.total)}</span>
+                    {row.pct != null && Math.abs(row.delta) > 0.005 ? (
+                      <span className={"block text-xs tabular-nums " + (row.delta > 0 ? "text-[#7fd6a0]" : "text-[#ff9a8a]")}>{row.delta > 0 ? "+" : ""}{Math.round(row.pct)}%</span>
+                    ) : null}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {totals.sets.unpriced > 0 ? (
         <p className="mt-2 text-xs text-muted">{totals.sets.unpriced} cofanetti senza prezzo, fuori dal totale.</p>
       ) : null}
@@ -268,37 +358,38 @@ export function Valore({
         Quotazioni: {quoteLine.quoted} su {quoteLine.owned} monet{quoteLine.owned === 1 ? "a" : "e"} in album
         {quoteLine.latest ? `, l'ultima del ${formatIssued(quoteLine.latest)}` : ""}.
       </p>
-      {climbed.length > 0 ? (
-        <div className="mt-4">
-          <h3 className="text-[11px] tracking-[0.16em] text-gold uppercase">Salite di più</h3>
-          <ul>
-            {climbed.map((row) => (
-              <li key={row.id}>
-                <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 text-left" onClick={() => onOpen(row.id.split("@")[0])}>
-                  <span className="truncate text-sm">{row.title}</span>
-                  <span className="text-sm text-[#3d9b74] tabular-nums">+{Math.round(row.pct).toLocaleString("it-IT")}%</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {fallen.length > 0 ? (
-        <div className="mt-4">
-          <h3 className="text-[11px] tracking-[0.16em] text-gold uppercase">Scese di più</h3>
-          <ul>
-            {fallen.map((row) => (
-              <li key={row.id}>
-                <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 text-left" onClick={() => onOpen(row.id.split("@")[0])}>
-                  <span className="truncate text-sm">{row.title}</span>
-                  <span className="text-sm text-[#d15c56] tabular-nums">{Math.round(row.pct).toLocaleString("it-IT")}%</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      {[
+        { title: "In salita", rows: climbed, up: true },
+        { title: "In discesa", rows: fallen, up: false },
+      ].map((block) =>
+        block.rows.length > 0 ? (
+          <section key={block.title} className="mt-5" aria-label={block.title}>
+            <h3 className="font-display text-xl">{block.title}</h3>
+            <p className="text-xs text-muted">Dal primo all'ultimo prezzo di mercato che conosco, per una moneta.</p>
+            <ul className="mt-1">
+              {block.rows.map((row) => (
+                <li key={row.id}>
+                  <button type="button" className="flex min-h-12 w-full items-center gap-3 border-b border-line/60 py-2 text-left" onClick={() => onOpen(row.id)}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm text-cream">{row.title}</span>
+                      <span className="block text-xs text-muted tabular-nums">
+                        da {formatEUR(row.series[0])} a {formatEUR(row.series[row.series.length - 1])}
+                      </span>
+                    </span>
+                    <MiniTrend values={row.series} down={!block.up} />
+                    <span className={"w-[4.6rem] shrink-0 text-right text-sm tabular-nums " + (block.up ? "text-[#7fd6a0]" : "text-[#ff9a8a]")}>
+                      {block.up ? "+" : "−"}{formatEUR(Math.abs(row.delta))}
+                      <span className="block text-xs">{block.up ? "+" : ""}{Math.round(row.pct ?? 0)}%</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null,
+      )}
 
+      <h3 className="mt-6 font-display text-xl">Il valore nel tempo</h3>
       <div className="mt-4 flex gap-2" role="group" aria-label="Periodo">
         {(
           [
