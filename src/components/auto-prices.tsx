@@ -4,7 +4,8 @@ import { formatEUR } from "@/data/values";
 import { findPrices, type PricesResult } from "@/lib/set-lookup";
 import type { AutoKind } from "@/lib/set-match";
 
-export type AutoSubject = { kind: AutoKind | "moneta"; country: string; year: number; title: string; extras?: string };
+/** `id` è il codice della moneta nel catalogo: con quello la scheda si apre direttamente, senza cercarla. */
+export type AutoSubject = { kind: AutoKind | "moneta"; country: string; year: number; title: string; extras?: string; id?: string };
 
 export type FoundPrice = { price: number; source: string; date: string };
 
@@ -76,7 +77,7 @@ export function AutoPrices({
     if (certain && autoUse) apply(certain.price, "euro-coins.tv", certain.date);
     try {
       const result = await findPrices({
-        data: { kind: subject.kind, country: subject.country, year: subject.year, title: subject.title, extras: subject.extras ?? "" },
+        data: { kind: subject.kind, country: subject.country, year: subject.year, title: subject.title, extras: subject.extras ?? "", id: subject.id ?? "" },
       });
       if (mine !== token.current) return;
       if (!result.ok) {
@@ -117,7 +118,7 @@ export function AutoPrices({
       {!ready ? <p className="mt-2 text-xs text-muted">Servono almeno paese e anno.</p> : null}
       {busy ? (
         <p className="mt-2 text-sm text-cream" role="status">
-          Cerco da solo su catalogo, eBay, Catawiki, MA-Shops, Delcampe e negozi di numismatica. Può volerci un minuto.
+          Leggo il catalogo e cerco su eBay, Catawiki, MA-Shops, Delcampe e negozi di numismatica. Il catalogo arriva subito, gli annunci in meno di un minuto.
         </p>
       ) : null}
       {error ? <p className="mt-2 text-sm text-[#ff9a8a]">{error}</p> : null}
@@ -159,14 +160,18 @@ export function AutoPrices({
           {found.tried.web === "spento"
             ? "La ricerca sui siti non è attiva su questa installazione, e nel catalogo questa confezione non c'è."
             : found.tried.web === "errore"
-              ? "I siti non hanno risposto in tempo. Riprova tra poco."
+              ? found.webNote || "I siti non hanno risposto in tempo. Riprova tra poco."
               : "Non ho trovato annunci sicuri di questo oggetto. Prova a correggere titolo, paese o anno e cerca di nuovo."}
         </p>
       ) : null}
 
       {found && found.catalog.length > 0 ? (
         <>
-          <p className="mt-3 text-xs text-muted">Catalogo euro-coins.tv, {found.catalog.length === 1 ? "una confezione" : `${found.catalog.length} confezioni`} di quell'anno</p>
+          <p className="mt-3 text-xs text-muted">
+            {subject.kind === "moneta"
+              ? `Catalogo euro-coins.tv, scheda della moneta letta adesso${found.catalog.length > 1 ? `: ${found.catalog.length} versioni` : ""}`
+              : `Catalogo euro-coins.tv, ${found.catalog.length === 1 ? "una confezione" : `${found.catalog.length} confezioni`} di quell'anno`}
+          </p>
           <ul>
             {found.catalog.slice(0, 6).map((item) => (
               <li key={item.url} className="flex items-center justify-between gap-3 border-b border-line/60 py-2 last:border-0">
@@ -182,6 +187,8 @@ export function AutoPrices({
           </ul>
         </>
       ) : null}
+
+      {found && !nothing && found.listings.length === 0 && found.webNote ? <p className="mt-3 text-xs text-muted">Annunci non arrivati. {found.webNote}</p> : null}
 
       {found && found.listings.length > 0 ? (
         <>

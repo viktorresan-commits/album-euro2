@@ -756,7 +756,7 @@ export function AlbumApp() {
 /** Intestazione di gruppo: anno o paese, con quante ne hai. */
 function GroupHead({ label, code, owned, all, wide }) {
 	return (
-		<li className={(wide ? "col-span-3 " : "") + "mt-4 flex items-end justify-between gap-3 first:mt-0"}>
+		<li className={(wide ? "col-span-3 " : "") + "group-head mt-4 flex flex-wrap items-end justify-between gap-x-3 gap-y-2 first:mt-0"}>
 			<h2 className="flex items-center gap-2 font-display text-[22px] leading-none">
 				{code ? <Flag code={code} className="h-4 w-6" /> : null}
 				{label}
@@ -764,6 +764,9 @@ function GroupHead({ label, code, owned, all, wide }) {
 			<p className="text-[13px] text-muted tabular-nums">
 				{owned} di {all}
 			</p>
+			<span className="group-bar" aria-hidden="true">
+				<span style={{ width: `${all > 0 ? Math.round((owned / all) * 100) : 0}%` }} />
+			</span>
 		</li>
 	);
 }
@@ -896,7 +899,7 @@ function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setB
 								{coins.length} monet{coins.length === 1 ? "a" : "e"}, {sort === "valore" ? "dalla più cara" : "dalla più rara"}
 							</p>
 						)}
-						<ul className={vetrina ? "mt-4 grid grid-cols-3 gap-x-2.5 gap-y-[18px]" : "mt-3"}>
+						<ul className={vetrina ? "album-grid mt-4 grid grid-cols-3 gap-x-2.5 gap-y-[18px]" : "mt-3"}>
 							{visible.flatMap((coin) => {
 								const h = holdingOf(holdings, coin.id);
 								const qty = h.qty;
@@ -937,7 +940,7 @@ function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setB
 								}
 								const code = coin.medal ? "Med" : coin.code || coin.country.slice(0, 2).toUpperCase();
 								items.push(
-									<li key={coin.id} className="min-w-0">
+									<li key={coin.id} className="album-tile min-w-0">
 										<div className="relative mx-auto size-24">
 											<button type="button" className="grid size-24 place-items-center rounded-full" aria-label={`Apri ${coin.title}`} onClick={() => onOpen(coin.id)}>
 												{owned ? (
@@ -951,14 +954,22 @@ function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setB
 											{owned ? (
 												<OwnedBadge qty={qty} />
 											) : (
-												<button type="button" className="absolute -right-2 -bottom-2 grid size-10 place-items-center rounded-full bg-[#16264f] text-gold ring-1 ring-line" aria-label={`Segna ${coin.title} in album`} onClick={() => onQty(coin.id, 1)}>
+												<button type="button" className="absolute -right-2 -bottom-2 grid size-10 place-items-center rounded-full bg-[#16264f] text-gold ring-1 ring-line" aria-label={`Segna ${coin.title} in album`} onClick={(event) => {
+													// Festa breve sulla casella: la moneta gira e parte un anello d'oro. Solo per quella appena aggiunta.
+													const tile = event.currentTarget.closest("li");
+													if (tile) {
+														tile.setAttribute("data-burst", "");
+														window.setTimeout(() => tile.removeAttribute("data-burst"), 1000);
+													}
+													onQty(coin.id, 1);
+												}}>
 													<Plus className="size-4" strokeWidth={2.2} aria-hidden="true" />
 												</button>
 											)}
 										</div>
 										<button type="button" tabIndex={-1} aria-hidden="true" className={"mt-1.5 flex w-full min-w-0 flex-col items-center gap-0.5 text-center text-xs leading-tight " + (owned ? "text-cream" : "text-muted-2")} onClick={() => onOpen(coin.id)}>
 											<span className="w-full truncate text-muted">{coin.country}</span>
-											<span className={"w-full truncate text-[13px] font-medium " + (owned ? "text-cream" : "text-muted")}>{coin.title}</span>
+											<span className={"line-clamp-2 min-h-[2.5em] w-full text-[13px] font-medium " + (owned ? "text-cream" : "text-muted")}>{coin.title}</span>
 											<span className="w-full truncate tabular-nums text-gold">{vetrinaMeta(coin, h)}</span>
 										</button>
 									</li>,

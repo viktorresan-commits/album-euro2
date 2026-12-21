@@ -152,7 +152,7 @@ export function PriceCompare({
       ) : null}
 
       <AutoPrices
-        subject={{ kind: "moneta", country: coin.country, year: coin.year, title: coin.title }}
+        subject={{ kind: "moneta", country: coin.country, year: coin.year, title: coin.title, id: coin.id }}
         label="Cerca da solo su tutti i siti"
         onUse={(found) => {
           onSighting(coin.id, { price: found.price, date: found.date, source: found.source });

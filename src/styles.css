@@ -120,3 +120,284 @@
 .album-worth > summary::-webkit-details-marker {
   display: none;
 }
+
+/* ───────── Effetti visivi ─────────
+   Tutto quello che si muove qui sotto si ferma con «riduci movimento» (in fondo al file). */
+
+/* Luce di fondo che si sposta piano dietro tutta l'app. */
+body {
+  isolation: isolate;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: -25%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 28% at 22% 22%, rgba(243, 208, 122, 0.13), transparent 70%),
+    radial-gradient(44% 34% at 80% 12%, rgba(86, 132, 255, 0.22), transparent 70%),
+    radial-gradient(40% 36% at 62% 88%, rgba(243, 208, 122, 0.08), transparent 70%);
+  animation: aurora 28s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes aurora {
+  from {
+    transform: translate3d(-3%, -2%, 0) rotate(-4deg) scale(1);
+  }
+  to {
+    transform: translate3d(4%, 3%, 0) rotate(5deg) scale(1.12);
+  }
+}
+
+/* Riflesso che passa sulle monete che hai. */
+.coin-well,
+.coin-hero {
+  position: relative;
+}
+
+.coin-well::after,
+.coin-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 38%, rgba(255, 255, 255, 0.7) 50%, transparent 62%);
+  transform: translateX(-130%);
+  animation: coin-shine 6s ease-in-out infinite;
+}
+
+.coin-hero::after {
+  animation-duration: 4.2s;
+}
+
+.coin-ghost::after {
+  content: none;
+}
+
+.album-grid > li:nth-child(3n + 2) .coin-well::after {
+  animation-delay: 0.35s;
+}
+
+.album-grid > li:nth-child(3n) .coin-well::after {
+  animation-delay: 0.7s;
+}
+
+@keyframes coin-shine {
+  0%,
+  62% {
+    transform: translateX(-130%);
+  }
+  88%,
+  100% {
+    transform: translateX(130%);
+  }
+}
+
+/* La moneta in primo piano nella scheda: galleggia e l'alone respira. */
+.coin-hero {
+  animation: coin-float 6s ease-in-out infinite;
+}
+
+@keyframes coin-float {
+  0%,
+  100% {
+    transform: translateY(0);
+    box-shadow:
+      0 0 0 3px var(--color-gold-deep),
+      0 0 46px rgba(243, 208, 122, 0.35),
+      0 16px 32px rgba(0, 0, 0, 0.55),
+      inset 0 -10px 24px rgba(0, 0, 0, 0.3);
+  }
+  50% {
+    transform: translateY(-5px);
+    box-shadow:
+      0 0 0 3px var(--color-gold),
+      0 0 78px rgba(243, 208, 122, 0.6),
+      0 24px 38px rgba(0, 0, 0, 0.5),
+      inset 0 -10px 24px rgba(0, 0, 0, 0.3);
+  }
+}
+
+/* Griglia dell'album: le caselle salgono mentre scorri e rispondono al tocco. */
+.album-tile .coin-well,
+.album-tile .coin-hole {
+  transition: transform 0.18s ease;
+}
+
+.album-tile button:active .coin-well,
+.album-tile button:active .coin-hole {
+  transform: scale(0.93);
+}
+
+@media (hover: hover) {
+  .album-tile:hover .coin-well {
+    transform: translateY(-3px) scale(1.04);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  .album-tile {
+    animation: tile-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 55%;
+  }
+}
+
+@keyframes tile-rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Moneta appena messa in album: gira su se stessa, parte un anello d'oro e qualche scintilla. */
+.album-tile[data-burst] {
+  animation: none;
+}
+
+.album-tile[data-burst] .coin-well {
+  animation: coin-drop 0.95s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+
+.album-tile[data-burst] > div::before,
+.album-tile[data-burst] > div::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.album-tile[data-burst] > div::before {
+  border: 3px solid var(--color-gold);
+  animation: burst-ring 0.8s ease-out both;
+}
+
+.album-tile[data-burst] > div::after {
+  inset: 46%;
+  background: var(--color-gold);
+  box-shadow:
+    0 -62px 0 0 #fff3c4,
+    44px -44px 0 -1px var(--color-gold),
+    62px 0 0 0 #fff3c4,
+    44px 44px 0 -1px var(--color-gold),
+    0 62px 0 0 #fff3c4,
+    -44px 44px 0 -1px var(--color-gold),
+    -62px 0 0 0 #fff3c4,
+    -44px -44px 0 -1px var(--color-gold);
+  animation: burst-sparks 0.8s ease-out both;
+}
+
+@keyframes coin-drop {
+  0% {
+    transform: perspective(500px) rotateY(540deg) scale(1.35);
+    filter: brightness(1.6);
+  }
+  70% {
+    transform: perspective(500px) rotateY(0deg) scale(0.94);
+    filter: brightness(1.1);
+  }
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes burst-ring {
+  from {
+    transform: scale(0.7);
+    opacity: 0.95;
+  }
+  to {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+@keyframes burst-sparks {
+  0% {
+    transform: scale(0.2);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.25) rotate(25deg);
+    opacity: 0;
+  }
+}
+
+/* Intestazione di un gruppo (anno o paese): numero in oro e barra di quante ne hai. */
+.group-head h2 {
+  background: linear-gradient(100deg, #fff3c4, var(--color-gold) 45%, var(--color-gold-deep));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.group-bar {
+  display: block;
+  height: 3px;
+  flex-basis: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(169, 184, 218, 0.18);
+}
+
+.group-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--color-gold-deep), #fff3c4);
+  box-shadow: 0 0 10px rgba(243, 208, 122, 0.7);
+  transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Riquadri delle sezioni: un filo di luce in alto e risposta al tocco. */
+.rounded-2xl.bg-raised {
+  background-image: linear-gradient(165deg, rgba(243, 208, 122, 0.09), rgba(86, 132, 255, 0.05) 38%, transparent 70%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 24px -14px rgba(0, 0, 0, 0.7);
+}
+
+button.rounded-2xl.bg-raised {
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.2s ease;
+}
+
+button.rounded-2xl.bg-raised:active {
+  transform: scale(0.975);
+}
+
+@media (hover: hover) {
+  button.rounded-2xl.bg-raised:hover {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      0 0 0 1px rgba(243, 208, 122, 0.45),
+      0 14px 30px -14px rgba(243, 208, 122, 0.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  .coin-hero,
+  .album-tile,
+  .album-tile[data-burst] .coin-well {
+    animation: none;
+  }
+
+  .coin-well::after,
+  .coin-hero::after,
+  .album-tile[data-burst] > div::before,
+  .album-tile[data-burst] > div::after {
+    content: none;
+  }
+}

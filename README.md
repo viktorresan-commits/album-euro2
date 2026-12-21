@@ -1,5 +1,7 @@
 # Album €2
 
+<img src="public/icon-192.png" alt="Icona di Album €2" width="96">
+
 Web app per chi colleziona le monete commemorative da 2 euro: catalogo di 626 monete, album personale, doppioni, scambi, valori e storico dei prezzi.
 
 App in uso: https://album2euro.grok.me
@@ -40,4 +42,4 @@ node --experimental-strip-types --test src/lib/*.test.ts
 
 ## Versione
 
-29, del 20 dicembre 2026.
+30, del 21 dicembre 2026.

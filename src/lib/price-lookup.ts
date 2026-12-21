@@ -1,6 +1,10 @@
 // Il tetto di 20 chiamate l'ora e la cache valgono solo per questa istanza del processo.
 // Su hosting serverless ogni istanza riparte da zero e non condivide la Map: non è un limite globale.
 import { createServerFn } from "@tanstack/react-start";
+import { COINS } from "@/data/coins";
+import { PRICE_DB_URL } from "@/data/price-db";
+import { coinPageUrl, parseCoinPage, pickRow } from "@/lib/coin-page";
+import { dbBase, dbRows } from "@/lib/price-db";
 import { htmlToText, nearCatalogPrice, pageDate, pageHasPrice } from "@/lib/price-match";
 
 export type PriceLookup =
@@ -76,9 +80,50 @@ function outputText(body: { output?: { type?: string; content?: { text?: string 
   return (last?.content ?? []).map((part) => part.text ?? "").join("\n");
 }
 
+/** La scheda della moneta si legge direttamente dal catalogo: non serve nessuna chiave. */
 export const priceSearchAvailable = createServerFn({ method: "GET" }).handler(async () => {
-  return Boolean(process.env.XAI_API_KEY);
+  return true;
 });
+
+const DIRECT_NOTE = "Prezzo di catalogo letto adesso dalla scheda della moneta: media di negozi, portali e aste, per monete non circolate. Non è un pezzo venduto.";
+
+/**
+ * Strada principale: l'app conosce già l'indirizzo della scheda di ogni moneta, quindi la apre e legge il prezzo.
+ * Niente intelligenza artificiale in mezzo: non c'è una chiave che scade, né un modello che ci mette un minuto.
+ */
+async function directLookup(data: { title: string; country: string; year: number }): Promise<PriceLookup | null> {
+  // La scheda manda «Titolo zecca A» quando si cerca una zecca tedesca: la lettera sceglie la riga con quella tiratura.
+  const letter = data.title.match(/ zecca ([ADFGJ])$/)?.[1] ?? null;
+  const title = letter ? data.title.replace(/ zecca [ADFGJ]$/, "") : data.title;
+  const coin = COINS.find((item) => item.year === data.year && item.country === data.country && item.title === title);
+  const slug = coin ? PRICE_DB_URL[coin.id] : undefined;
+  if (!coin || !slug) return null;
+  try {
+    const res = await fetch(coinPageUrl(slug), {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; AlbumEuro2/1; ricerca prezzi per un collezionista)", Accept: "text/html" },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return null;
+    const page = parseCoinPage(await res.text());
+    const asOf = page.asOf ?? new Date().toISOString().slice(0, 10);
+    const mints = dbRows(coin.id).filter((item) => item.v.length === 1);
+    if (mints.length > 0) {
+      // Germania: la scheda del catalogo riporta una zecca sola. Si riconosce dalla tiratura, mai a occhio.
+      const onPage = page.rows.map((row) => ({ row, mint: mints.find((item) => item.m === row.mintage) })).filter((item) => item.mint);
+      const hit = letter ? onPage.find((item) => item.mint?.v === letter) : onPage[0];
+      if (hit) return { ok: true, price: hit.row.price, source: "euro-coins.tv", asOf, note: `${DIRECT_NOTE} È il prezzo della zecca ${hit.mint?.v}.` };
+      if (letter && onPage.length > 0) {
+        return { ok: false, error: `La scheda del catalogo riporta solo la zecca ${onPage.map((item) => item.mint?.v).join(", ")}, non la ${letter}. Non compilo il prezzo.` };
+      }
+      return null;
+    }
+    const row = pickRow(page, dbBase(coin.id)?.m);
+    if (!row) return null;
+    return { ok: true, price: row.price, source: "euro-coins.tv", asOf, note: DIRECT_NOTE };
+  } catch {
+    return null;
+  }
+}
 
 export const lookupAskingPrice = createServerFn({ method: "POST" })
   .validator((input: { title: string; country: string; year: number }) => {
@@ -95,8 +140,14 @@ export const lookupAskingPrice = createServerFn({ method: "POST" })
     const cached = cachedLookup(key);
     if (cached) return cached;
 
+    const direct = await directLookup(data);
+    if (direct) {
+      rememberLookup(key, direct);
+      return direct;
+    }
+
     const apiKey = process.env.XAI_API_KEY;
-    if (!apiKey) return { ok: false, error: "La ricerca online non è disponibile." };
+    if (!apiKey) return { ok: false, error: "Il catalogo non ha risposto. Riprova tra poco: la stima resta quella." };
     if (!allowCall()) {
       return { ok: false, error: "Hai già fatto troppe ricerche. Riprova più tardi.", retryInMs: retryInMs() };
     }
@@ -108,15 +159,16 @@ export const lookupAskingPrice = createServerFn({ method: "POST" })
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
           model: "grok-4.5",
-          max_output_tokens: 800,
+          max_output_tokens: 3000,
           input: [
             {
               role: "user",
               content: `Apri la scheda su euro-muenzen.tv della moneta da 2 euro commemorativa sfusa, non il blister e non la coincard. Paese: ${data.country}. Anno: ${data.year}. Titolo: «${data.title}». Prendi solo il Katalogpreis, il numero subito prima di «Auflage» e «Katalogpreis». Non usare i prezzi degli annunci. Rispondi solo JSON: {"found":true,"price":5.89,"url":"https://www.euro-muenzen.tv/pagina.php"} oppure {"found":false}. price con il punto decimale. Non stimare.`,
             },
           ],
-          tools: [{ type: "web_search", allowed_domains: [HOST] }],
+          tools: [{ type: "web_search", filters: { allowed_domains: [HOST] } }],
         }),
+        signal: AbortSignal.timeout(40_000),
       });
       if (!res.ok) return { ok: false, error: "La ricerca non ha risposto. La stima resta quella." };
       body = (await res.json()) as typeof body;
