@@ -1,7 +1,7 @@
 import { dbStamp } from "@/lib/price-db";
 import { useMemo, useState } from "react";
 import type { Entry } from "@/data/entries";
-import { formatEUR, quotedUnit } from "@/data/values";
+import { formatEUR, gradeUnit, isMint, quotedUnit } from "@/data/values";
 import { setsContaining, type AlbumTotals } from "@/data/album-totals";
 import { formatIssued } from "@/data/facts";
 import { rarityOf } from "@/data/rarity";
@@ -233,6 +233,13 @@ export function Valore({
   const market = totals.high;
   const sure = totals.nominal + totals.sets.value;
   const extra = Math.max(0, market - sure);
+  // Quanto varrebbero le monete sciolte se fossero tutte fior di conio: è un «se», non entra nel totale.
+  const mintCount = entries.reduce((sum, coin) => sum + (!coin.medal && !coin.custom && (holdings[coin.id]?.qty ?? 0) > 0 && isMint(holdings[coin.id].grade) ? 1 : 0), 0);
+  const ifMint = entries.reduce((sum, coin) => {
+    const h = holdings[coin.id];
+    if (!h || h.qty < 1 || coin.medal || coin.custom || isMint(h.grade)) return sum;
+    return sum + h.qty * Math.max(0, gradeUnit(coin, "fdc") - (coin.face ?? 2));
+  }, 0);
   const slices = [
     { label: "Commemorative", value: totals.commemorative.high, color: "#f3d07a" },
     { label: "Ordinarie", value: totals.ordinary.high, color: "#7aa2e3" },
@@ -244,9 +251,9 @@ export function Valore({
     <div>
       <h2 className="font-display text-[26px] leading-tight">Il tuo portafoglio</h2>
       <section className="wallet-card relative mt-3 overflow-hidden rounded-3xl p-4" aria-label="Valore della collezione">
-        <p className="text-[13px] text-muted">Valore di mercato</p>
+        <p className="text-[13px] text-muted">Valore dell'album</p>
         <p className="mt-0.5 font-display text-[40px] leading-none break-words tabular-nums text-gold">{formatEUR(market)}</p>
-        <p className="mt-1.5 text-[13px] leading-snug text-muted">Quanto chiedono oggi negozi e aste per pezzi come i tuoi. Non è denaro in tasca finché non vendi.</p>
+        <p className="mt-1.5 text-[13px] leading-snug text-muted">Ogni moneta conta 2 euro. Il prezzo di mercato entra solo per quelle che segni fior di conio o fondo specchio{mintCount > 0 ? ` (ora ${mintCount})` : " (ora nessuna)"}, più i cofanetti.</p>
         <div className="mt-4 grid grid-cols-2 gap-2">
           <div className="rounded-2xl bg-ink/45 px-3 py-2.5 ring-1 ring-line">
             <p className="text-xs text-muted">Valore sicuro</p>
@@ -254,9 +261,9 @@ export function Valore({
             <p className="text-[11px] leading-snug text-muted-2">Facciale delle monete{totals.sets.value > 0 ? " più i cofanetti" : ""}: una 2 euro vale sempre 2 euro</p>
           </div>
           <div className="rounded-2xl bg-ink/45 px-3 py-2.5 ring-1 ring-line">
-            <p className="text-xs text-muted">In più, se vendi bene</p>
-            <p className={"font-display text-[22px] leading-tight tabular-nums " + (extra > 0 ? "text-[#7fd6a0]" : "text-cream")}>{extra > 0 ? `+${formatEUR(extra)}` : "—"}</p>
-            <p className="text-[11px] leading-snug text-muted-2">Differenza tra mercato e valore sicuro</p>
+            <p className="text-xs text-muted">Se fossero fior di conio</p>
+            <p className={"font-display text-[22px] leading-tight tabular-nums " + (ifMint > 0 ? "text-[#7fd6a0]" : "text-cream")}>{ifMint > 0 ? `+${formatEUR(ifMint)}` : "—"}</p>
+            <p className="text-[11px] leading-snug text-muted-2">{extra > 0 ? `Già contati sopra il facciale: ${formatEUR(extra)}. ` : ""}Non entra nel totale</p>
           </div>
         </div>
         {sliceSum > 0 ? (

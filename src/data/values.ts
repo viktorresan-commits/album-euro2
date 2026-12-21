@@ -171,15 +171,26 @@ export function latestSighting(holding: Holding) {
   return list.length > 0 ? list[list.length - 1] : null;
 }
 
+/** Fior di conio o fondo specchio: gli unici stati in cui conta il prezzo di mercato. */
+export function isMint(grade: Grade | null): boolean {
+  return grade === "fdc" || grade === "fs";
+}
+
 /** Prima una rilevazione tua, poi una media di mercato con fonte, altrimenti la stima interna. */
 export function quotedUnit(
   coin: Priced,
   holding: Holding | null,
   grade: Grade | null,
 ): { price: number; kind: QuoteKind } {
+  const mine = holding && holding.qty > 0 && holding.valueOverride != null;
+  // Regola dell'album: una moneta tua, commemorativa o ordinaria, vale il facciale finché non la segni
+  // fior di conio o fondo specchio. I prezzi di negozi e catalogo valgono per monete mai circolate.
+  if (holding && holding.qty > 0 && !coin.custom && !coin.medal && !isMint(grade)) {
+    if (mine) return { price: round2(holding.valueOverride as number), kind: "stima" };
+    return { price: circulatedUnit(coin), kind: "stima" };
+  }
   const seen = holding ? latestSighting(holding) : null;
   if (seen) return { price: seen.price, kind: "vista" };
-  const mine = holding && holding.qty > 0 && holding.valueOverride != null;
   const market = coin.custom ? null : MARKET[coin.id];
   if (market && grade === "circolata" && !mine) return { price: circulatedUnit(coin), kind: "stima" };
   if (market) return { price: market.price, kind: "mercato" };
@@ -207,7 +218,7 @@ export function valueOrigin(
   const quote = quotedUnit(coin, holding, holding.grade);
   if (quote.kind === "vista" || quote.kind === "mercato") return { price: quote.price, source: "quotazione" };
   if (holding.valueOverride != null) return { price: quote.price, source: "tuo" };
-  if (coin.ordinary || coin.custom) return { price: quote.price, source: "facciale" };
+  if (coin.ordinary || coin.custom || (!coin.medal && !isMint(holding.grade))) return { price: quote.price, source: "facciale" };
   return { price: quote.price, source: "stima" };
 }
 

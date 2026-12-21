@@ -55,7 +55,14 @@ test("una moneta circolata vale il facciale, anche se rara; fior di conio vale l
   assert.equal(worth.nominal, 4);
   assert.equal(worth.floor, worn + 2);
   assert.equal(worthSpan(worth).low, worn + 2);
-  assert.ok(worthSpan(worth).high > worth.floor);
+  // Senza stato segnato valgono il facciale: il mercato conta solo da fior di conio in su.
+  assert.equal(worthSpan(worth).high, worth.floor);
+  const mint = worthOf([grace, common], { "mc-2007-1": { ...held, grade: "fdc" } as never, "de-2025-1": { ...held, grade: null } as never });
+  assert.equal(mint.valued, marketQuote("mc-2007-1")!.price + 2);
+  // Un prezzo visto online non alza una moneta che non è segnata fior di conio.
+  const seen = { ...held, grade: null, sightings: [{ price: 11, date: "2026-12-21", source: "MA-Shops" }] };
+  assert.equal(quotedUnit(common, seen as never, null).price, 2);
+  assert.equal(quotedUnit(common, { ...seen, grade: "fdc" } as never, "fdc").price, 11);
 });
 
 test("il database scaricato si può ricaricare nell'app", () => {

@@ -39,7 +39,7 @@ export function PriceTimeline({
         onUse={(found) => onSighting(coin.id, { price: found.price, date: found.date, source: found.source })}
       />
       <p className="mt-2 text-xs leading-relaxed text-muted">
-        Il prezzo che usi viene salvato con la data di oggi: entra nel grafico, nella percentuale e nel valore dell'album.
+        Il prezzo che usi viene salvato con la data di oggi ed entra nel grafico e nella percentuale. Nel valore dell'album entra solo se segni la moneta fior di conio o fondo specchio: altrimenti conta 2 €.
         {coin.ordinary ? " Per una moneta ordinaria tengo solo gli annunci della moneta normale di quell'anno. Sono prezzi di negozio per monete mai circolate: se la tua ha girato, non usarli e resta a 2 €." : ""}
       </p>
     </section>
