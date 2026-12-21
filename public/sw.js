@@ -1,4 +1,4 @@
-const SHELL = "album-shell-v2";
+const SHELL = "album-shell-v3";
 const COINS = "album-coins-v1";
 const OFFLINE = "album-coins-offline-v1";
 const COIN_CAP = 400;
@@ -81,20 +81,22 @@ async function coinResponse(event) {
     event.waitUntil(updateNav(request, nav));
     return bare(cached);
   }
-  const response = await fromNetwork(request);
+  // Prima volta che si vede questa moneta: con la rete del telefono e decine di immagini insieme un secondo e mezzo
+  // non basta, e l'immagine restava una sigla. Si aspetta quanto serve davvero.
+  const response = await fromNetwork(request, 15000);
   if (!response?.ok) return new Response("", { status: 504, statusText: "offline" });
   await storeNav(nav, request, response.clone());
   return response;
 }
 
-async function fromNetwork(request) {
+async function fromNetwork(request, waitMs = 4000) {
   if (self.navigator.onLine === false) return null;
   let timer;
   try {
     return await Promise.race([
       fetch(request, { cache: "no-store" }),
       new Promise((resolve) => {
-        timer = setTimeout(() => resolve(null), 1500);
+        timer = setTimeout(() => resolve(null), waitMs);
       }),
     ]);
   } catch {

@@ -49,13 +49,30 @@ function commonSrc(year) {
 }
 function CoinFace({ id, alt, owned, className, mark, sizes = "96px", hero = false, year }) {
 	const [failed, setFailed] = useState(false);
+	// Un'immagine che non arriva si riprova da sola tre volte prima di mostrare la sigla: sul telefono capita spesso.
+	const [attempt, setAttempt] = useState(0);
 	const imgRef = useRef(null);
+	const retryTimer = useRef(0);
 	const code = mark || id.slice(0, 2).toUpperCase();
 	const src = mark && year ? commonSrc(year) : coinSrc(id);
+	const retry = () => {
+		window.clearTimeout(retryTimer.current);
+		if (attempt >= 3) {
+			setFailed(true);
+			return;
+		}
+		retryTimer.current = window.setTimeout(() => setAttempt((n) => n + 1), 900 * (attempt + 1));
+	};
+	useEffect(() => {
+		setFailed(false);
+		setAttempt(0);
+		return () => window.clearTimeout(retryTimer.current);
+	}, [id, src]);
 	useEffect(() => {
 		const img = imgRef.current;
-		if (img?.complete && img.naturalWidth === 0) setFailed(true);
-	}, [id, src]);
+		if (img?.complete && img.naturalWidth === 0) retry();
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [id, src, attempt]);
 	return jsx("span", {
 		className: (hero ? "coin-hero" : owned === false ? "coin-missing" : "coin-well") + " grid min-w-0 shrink-0 place-items-center overflow-hidden rounded-full bg-cream" + (className ? ` ${className}` : " size-24"),
 		children: failed ? jsx("span", {
@@ -70,8 +87,8 @@ function CoinFace({ id, alt, owned, className, mark, sizes = "96px", hero = fals
 			loading: "lazy",
 			decoding: "async",
 			className: "size-full min-w-0 object-cover",
-			onError: () => setFailed(true)
-		})
+			onError: retry
+		}, attempt)
 	});
 }
 function clamp(n, min, max) {
@@ -1071,9 +1088,10 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 									<CoinFace id={coin.id} alt="" hero className="size-24" sizes="96px" mark={coin.ordinary ? coin.code : coin.medal ? "Med" : formatFace(coin.face).replace(/\s*€/, "")} year={coin.year} />
 								</span>
 							) : (
+								<div className="mt-2 flex shrink-0 flex-col items-center gap-2">
 								<button
 									type="button"
-									className="relative mt-2 shrink-0 rounded-full"
+									className="relative shrink-0 rounded-full"
 									aria-label={`Ingrandisci il lato nazionale di ${coin.title}`}
 									onClick={() => onZoom({ src: coinSrc(coin.id), alt: `Lato nazionale di ${coin.title}`, caption: `${coin.country} ${coin.year} — lato nazionale`, code: coin.code })}
 								>
@@ -1082,6 +1100,16 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 										<ZoomIn className="size-3.5" aria-hidden="true" />
 									</span>
 								</button>
+								<button
+									type="button"
+									className="flex min-h-11 items-center gap-1.5 rounded-full bg-raised py-1 pr-3 pl-1 text-xs text-cream ring-1 ring-line"
+									aria-label="Ingrandisci il retro, il lato comune"
+									onClick={() => onZoom({ src: commonSrc(coin.year), alt: "Lato comune da 2 euro", caption: `${coin.year < 2007 ? "Lato comune 2002" : "Lato comune 2007"}`, code: "EU" })}
+								>
+									<CoinFace id={`retro-${coin.year < 2007 ? 2002 : 2007}`} alt="" mark="EU" year={coin.year} className="size-9" sizes="36px" />
+									Retro
+								</button>
+								</div>
 							)}
 							<div className="min-w-0 flex-1 pt-3">
 								<p className="flex items-center gap-2 text-[12px] tracking-[0.12em] text-gold uppercase">
