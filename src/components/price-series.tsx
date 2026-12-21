@@ -70,7 +70,11 @@ export function PriceChart({ points }: { points: SeriesPoint[] }) {
     return (
       <div className="mt-3">
         <h3 className="text-[11px] tracking-[0.16em] text-gold uppercase">Storico</h3>
-        <p className="mt-1 text-sm text-muted">Non c'è ancora uno storico.</p>
+        <p className="mt-1 text-sm text-muted">
+          {points.length === 1
+            ? `Primo prezzo salvato: ${formatEUR(points[0].price)}, ${formatIssued(points[0].date)}. Il grafico parte dal secondo: cerca di nuovo tra qualche settimana.`
+            : "Non c'è ancora uno storico."}
+        </p>
       </div>
     );
   }

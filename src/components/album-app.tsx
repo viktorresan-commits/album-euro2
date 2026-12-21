@@ -7,6 +7,7 @@ import { Check, ChevronLeft, Minus, Plus, X, ZoomIn } from "lucide-react";
 import { motion, MotionConfig } from "motion/react";
 import { AlbumSegments, AlbumToolbar, AppHeader, BottomNav, BottomSheet, FilterSheet, MoreSheet, PlusSheet, SHEET_SPRING } from "@/components/album-chrome";
 import { Coin3D } from "@/components/coin-3d";
+import { PriceTimeline } from "@/components/price-timeline";
 import { holdScroll, leaveView, onViewBack, useBackClose } from "@/lib/back-stack";
 import { COINS } from "@/data/coins";
 import { mergeEntries, ordinaryEntries } from "@/data/entries";
@@ -1427,6 +1428,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 								</>
 							)}
 						</div>
+						<PriceTimeline coin={coin} holding={holding} onSighting={onSighting} />
 					</div>
 					<p className="flex shrink-0 items-center justify-center gap-1.5 border-t border-line/60 py-2.5 text-[13px] text-muted">
 						<Check className="size-4 text-gold" strokeWidth={2.4} aria-hidden="true" />

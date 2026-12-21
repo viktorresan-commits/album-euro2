@@ -367,3 +367,42 @@ export function searchPhrase(subject: { kind: AutoKind | "moneta"; country: stri
     .filter(Boolean)
     .join(" · ");
 }
+
+const SHOP_COUNTRY: [RegExp, string][] = [
+  [/vatican/i, "Vatikan"],
+  [/san marino/i, "San Marino"],
+  [/monaco/i, "Monaco"],
+  [/ital|regno d|repubblica italiana/i, "Italien"],
+  [/franc(ia|ese)/i, "Frankreich"],
+  [/german|tedesc/i, "Deutschland"],
+  [/spagn/i, "Spanien"],
+  [/austri/i, "Österreich"],
+  [/belg/i, "Belgien"],
+  [/grec/i, "Griechenland"],
+  [/svizzer/i, "Schweiz"],
+  [/stati uniti|usa\b|americ/i, "USA"],
+  [/regno unito|gran bretagna|ingh?ilterra/i, "Grossbritannien"],
+  [/portog/i, "Portugal"],
+  [/paesi bassi|oland/i, "Niederlande"],
+];
+const SHOP_UNIT: Record<string, string> = { lire: "Lire", lira: "Lire", euro: "Euro", cent: "Cent", centesimi: "Centesimi", franchi: "Francs", franco: "Franc", dollari: "Dollar", dollaro: "Dollar", marchi: "Mark", marco: "Mark", sterline: "Pfund", scellini: "Schilling", pesetas: "Pesetas", corone: "Kronen" };
+const PLAIN = new Set(["lire", "lira", "euro", "regno", "italia", "repubblica", "italiana", "serie", "moneta", "monete", "medaglia", "argento", "anniversario", "centenario", "della", "delle", "degli", "comune", "cofanetto", "pezzi", "pezzo", "olimpiade", "citta", "vaticano", "marino", "stato", "zecca", "anni"]);
+
+/**
+ * Parole per cercare nei negozi (che sono tedeschi) un pezzo descritto in italiano: paese, valore, anno e la parola più
+ * caratteristica del soggetto. «5 Lire del 1871 del Regno d'Italia» diventa «Italien 5 Lire 1871».
+ */
+export function shopSearchWords(input: { title: string; country?: string; year?: number | null; pieces?: string[] }): string {
+  const text = [input.title, input.country ?? "", ...(input.pieces ?? [])].join(" ");
+  const country = SHOP_COUNTRY.find(([test]) => test.test(text))?.[1] ?? "";
+  const unit = text.match(/(\d+(?:[.,]\d+)?)\s*(lire|lira|euro|centesimi|cent|franchi|franco|dollari|dollaro|marchi|marco|sterline|scellini|pesetas|corone)\b/i);
+  const value = unit ? `${unit[1]} ${SHOP_UNIT[unit[2].toLowerCase()]}` : /medagli/i.test(text) ? "Medaille" : "";
+  const inText = text.match(/\b(1[5-9]\d{2}|20\d{2})\b/);
+  const year = inText ? inText[1] : input.year && input.year > 0 ? String(input.year) : "";
+  const subject =
+    input.title
+      .replace(/["«»“”'’.,:;()—–-]/g, " ")
+      .split(/\s+/)
+      .find((word) => word.length >= 5 && /^[A-ZÀ-Ý]/.test(word) && !PLAIN.has(word.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")) && !/^\d/.test(word) && !/^[XVILC]+$/.test(word)) ?? "";
+  return [country, value, year, subject].filter(Boolean).join(" ");
+}

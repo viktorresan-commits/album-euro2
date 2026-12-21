@@ -149,6 +149,11 @@ export function maShopsSetUrl(code: string, year: number, kind: "divisionale" | 
   return `https://www.ma-shops.de/shops/search.php?searchstr=${encodeURIComponent(words).replace(/%20/g, "+")}`;
 }
 
+/** Nome tedesco del paese, quello che usano i negozi. Vuoto se il paese non è nell'elenco. */
+export function countryDe(code: string): string {
+  return COUNTRY_DE[code.trim().toLowerCase()]?.[0] ?? "";
+}
+
 /** Ricerca libera su MA-Shops, per i pezzi che il catalogo dell'app non ha (lire, argento, medaglie). */
 export function maShopsFreeUrl(words: string): string | null {
   const clean = words.replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -156,12 +161,16 @@ export function maShopsFreeUrl(words: string): string | null {
   return `https://www.ma-shops.de/shops/search.php?searchstr=${encodeURIComponent(clean).replace(/%20/g, "+")}`;
 }
 
+const NOT_PLAIN = /gedenk|sonderm|commemor|\bpp\b|proof|polierte|spiegelglanz|coin\s?card|\bkms\b|satz|\bset\b|rolle|farb|vergoldet|jahre|jahrestag|anniv/i;
+
 /** Tiene gli annunci che portano l'anno cercato (se c'è) e non sono lotti; al massimo dodici, dal meno caro. */
-export function maShopsFree(rows: MaRow[], year: number | null): Listing[] {
+export function maShopsFree(rows: MaRow[], year: number | null, plain = false): Listing[] {
   const out: Listing[] = [];
   const seen = new Set<string>();
   for (const row of rows) {
     if (year != null && !hasYear(row.title, year)) continue;
+    // Moneta ordinaria: via commemorative, fondo specchio, serie, rotolini e monete colorate, che costano di più e non sono lei.
+    if (plain && NOT_PLAIN.test(row.title)) continue;
     if (/konvolut|sammlung|\blot\b|wahlweise|auswahl|\bleer\b|ohne m[uü]nzen/i.test(row.title)) continue;
     if (seen.has(row.url)) continue;
     seen.add(row.url);

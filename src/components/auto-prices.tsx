@@ -158,7 +158,7 @@ export function AutoPrices({
       {nothing ? (
         <p className="mt-3 text-sm text-cream">
           {found.tried.web === "spento"
-            ? "La ricerca sui siti non è attiva su questa installazione, e nel catalogo questa confezione non c'è."
+            ? "Dalla descrizione non ricavo abbastanza parole per cercare. Tocca Modifica e scrivi nel titolo paese, valore e anno, per esempio «Italia 500 lire 1958»."
             : found.tried.web === "errore"
               ? found.webNote || "I siti non hanno risposto in tempo. Riprova tra poco."
               : "Non ho trovato annunci sicuri di questo oggetto. Prova a correggere titolo, paese o anno e cerca di nuovo."}

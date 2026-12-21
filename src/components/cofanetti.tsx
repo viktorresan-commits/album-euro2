@@ -23,7 +23,7 @@ import {
 } from "@/lib/collection";
 import { contentId, withMint } from "@/lib/content-id";
 import { catalogUnitInSet, mintPlan } from "@/lib/mint-variants";
-import { setSeriesPoints } from "@/lib/price-history";
+import { historyMove, setSeriesPoints } from "@/lib/price-history";
 import { ChevronDown } from "lucide-react";
 import { PhotoMatch } from "@/components/photo-match";
 import { PriceChart } from "@/components/price-series";
@@ -31,7 +31,8 @@ import { AutoPrices, type FoundPrice } from "@/components/auto-prices";
 import { codeForCountry } from "@/data/entries";
 import { PRICE_DB_ASOF } from "@/data/price-db";
 import { dbRows } from "@/lib/price-db";
-import { commonIssueContents, pickTwoEuro, type SetGuess } from "@/lib/set-match";
+import { commonIssueContents, pickTwoEuro, shopSearchWords, type SetGuess } from "@/lib/set-match";
+import { BottomSheet } from "@/components/album-chrome";
 import { identifyPhoto, type SeenPiece } from "@/lib/piece-vision";
 import { cropCoins } from "@/lib/recognize";
 
@@ -265,6 +266,13 @@ const SEEN_ERRORS: Record<string, string> = {
   spento: "Il riconoscimento automatico non è attivo su questa copia dell'app. Qui sotto puoi ritagliare le monete dalla foto e scrivere i dati a mano.",
   nessuna: "Nella foto non riconosco monete o medaglie. Prova con una foto più vicina e nitida.",
 };
+
+/** Tutti i pezzi liberi sono la stessa moneta: uno solo, oppure più righe con la stessa descrizione (anche vuota). */
+function samePieces(pieces: FreePiece[]): boolean {
+  if (pieces.length === 0) return false;
+  const first = pieces[0].description.trim().toLowerCase();
+  return pieces.every((piece) => piece.description.trim().toLowerCase() === first);
+}
 
 function sheetGuess(year: number, title: string, coins: number): SetGuess {
   return { kind: "serie", country: "", year, title: `Serie comune ${year} — ${title}`, pieces: coins, twoEuro: "", extras: "", common: true, confidence: "media" };
@@ -1124,14 +1132,18 @@ export function Cofanetti({
           const head = index === 0 || ordered[index - 1].year !== set.year ? `${set.year}${sameYear > 1 ? ` · ${sameYear} cofanetti` : ""}` : undefined;
           return (
             <li key={set.id} data-year-head={head} className={"set-card mt-3 rounded-3xl p-4" + (openId === set.id ? " set-card-open" : "")}>
-              <button type="button" className="w-full text-left" aria-expanded={openId === set.id} onClick={() => setOpenId(openId === set.id ? null : set.id)}>
+              <button type="button" className="w-full text-left" aria-haspopup="dialog" onClick={() => {
+                // Aprire la scheda fa partire da sola la ricerca dei prezzi.
+                setOpenId(set.id);
+                setCardRun((prev) => ({ id: set.id, n: prev.n + 1 }));
+              }}>
                 <div className="flex items-center gap-2 text-[13px]">
                   <span className="rounded-full bg-gold/15 px-2.5 py-1 font-medium text-gold">{SET_KINDS.find((kind) => kind.id === set.kind)?.label}</span>
                   <span className="min-w-0 flex-1 truncate text-muted">
                     {set.country ? `${set.country}, ` : ""}
                     <span className="tabular-nums">{set.year}</span>
                   </span>
-                  <ChevronDown className={"size-5 shrink-0 text-muted transition-transform " + (openId === set.id ? "rotate-180" : "")} aria-hidden="true" />
+                  <ChevronDown className="size-5 shrink-0 -rotate-90 text-muted" aria-hidden="true" />
                 </div>
                 <h3 className="mt-2.5 line-clamp-2 font-display text-[21px] leading-snug">{set.title}</h3>
                 <div className="mt-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
@@ -1159,62 +1171,40 @@ export function Cofanetti({
                 </div>
               </button>
               {openId === set.id ? (
-                <>
-              <PhotoMatch
-                slot={`set:${set.id}`}
-                mode="cofanetto"
-                country={set.country}
-                year={set.year}
-                onCoin={(id) => {
-                  if (set.contents.some((raw) => contentId(raw).id === id)) return;
-                  const coin = byId[id];
-                  const { id: setId, ...rest } = set;
-                  onUpdate(setId, {
-                    ...rest,
-                    contents: [...rest.contents, id],
-                    country: rest.country || coin?.country || rest.country,
-                    year: coin?.year ?? rest.year,
-                    title: rest.title.trim() || (coin ? `${coin.country} ${coin.year} — ${coin.title}` : rest.title),
-                  });
-                }}
-                onThumbs={(thumbs) => {
-                  const { id: setId, ...rest } = set;
-                  onUpdate(setId, { ...rest, freePieces: [...(rest.freePieces ?? []), ...thumbs.map((thumb) => ({ ...blankPiece(), thumb }))] });
-                }}
-                onSheet={(year, title, coins) => {
-                  const { id: setId, ...rest } = set;
-                  onUpdate(setId, withGuess({ ...rest, freePieces: rest.freePieces ?? [] }, sheetGuess(year, title, coins), entries));
-                }}
-              />
-              {cardSeen && cardSeen.id === set.id ? (
-                <div className={`mt-2 rounded-2xl p-3 text-sm ring-1 ${cardSeen.state === "error" ? "text-[#ff9a8a] ring-[#ff9a8a]/40" : "text-cream ring-line"}`} role="status" data-seen={cardSeen.state}>
-                  {cardSeen.state === "ok" ? <span className="block text-[11px] tracking-[0.16em] text-gold uppercase">Ho riconosciuto</span> : null}
-                  {cardSeen.text}
-                  {cardSeen.state === "ok" && cardSeen.guess ? (
-                    <>
-                      <span className="mt-1 block text-xs text-muted">{cardSeen.guess.title}</span>
-                      <button
-                        type="button"
-                        className="mt-2 min-h-11 w-full rounded-full bg-gold text-sm font-medium text-ink"
-                        onClick={() => applyToCard(set, cardSeen.guess as SetGuess)}
-                      >
-                        Aggiorna il cofanetto e cerca i prezzi
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              ) : null}
-              <PriceChart points={setSeriesPoints(set)} />
-              <AutoPrices
-                subject={{ kind: set.kind, country: set.country, year: set.year, title: set.title }}
-                run={cardRun.id === set.id ? cardRun.n : 0}
-                local={localPrice(set, byId)}
-                autoUse={set.value == null || Boolean(set.valueSource)}
-                onUse={(found) => {
-                  const { id: setId, ...rest } = set;
-                  onUpdate(setId, withFound({ ...rest, freePieces: rest.freePieces ?? [] }, found));
-                }}
-              />
+                <BottomSheet title={set.title} onClose={() => setOpenId(null)} tall>
+                  {(() => {
+                    const faces = [
+                      ...set.contents.map((raw) => ({ key: raw, src: `/coins/${contentId(raw).id}.webp` })),
+                      ...pieces.filter((piece) => piece.thumb).map((piece) => ({ key: piece.id, src: piece.thumb as string })),
+                    ].slice(0, 3);
+                    const count = set.contents.length + pieces.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0);
+                    return (
+                      <>
+                        <div className="coin-stage relative -mx-5 -mt-3 flex min-h-[176px] items-center justify-center px-5 pt-5 pb-9">
+                          {faces.length > 0 ? (
+                            faces.map((face, index) => (
+                              <img key={face.key} src={face.src} alt="" className={"coin-hero rounded-full bg-cream object-cover " + (faces.length === 1 ? "size-36" : "size-28") + (index > 0 ? " -ml-9" : "")} style={{ zIndex: 3 - index }} />
+                            ))
+                          ) : (
+                            <span className="grid size-28 place-items-center rounded-full bg-ink/60 font-display text-3xl text-gold ring-1 ring-line">{String(set.year).slice(-2)}</span>
+                          )}
+                        </div>
+                        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                          <span className="rounded-full bg-gold/15 px-2.5 py-1 font-medium text-gold">{SET_KINDS.find((kind) => kind.id === set.kind)?.label}</span>
+                          <span className="tabular-nums">
+                            {set.country ? `${set.country}, ` : ""}
+                            {set.year}
+                          </span>
+                          <span className="tabular-nums">{count === 1 ? "1 pezzo" : `${count} pezzi`}</span>
+                          {set.qty > 1 ? <span className="tabular-nums">ne hai {set.qty}</span> : null}
+                        </p>
+                        <div className="worth-slab mt-3 flex items-center justify-between gap-3 rounded-[18px] p-3.5">
+                          <p className="text-[13px] text-muted">Vale, nel tuo totale</p>
+                          <SetFigures set={{ ...set, freePieces: pieces }} byId={byId} metal={metal} />
+                        </div>
+                      </>
+                    );
+                  })()}
               {set.contents.length === 0 && pieces.length === 0 ? (
                 <p className="mt-2 text-sm text-cream">Nessuna moneta collegata</p>
               ) : (
@@ -1250,7 +1240,7 @@ export function Cofanetti({
                         <span className="flex items-center justify-between gap-3">
                           <span className="flex min-w-0 items-center gap-2">
                             {piece.thumb ? <img src={piece.thumb} alt="" className="size-9 shrink-0 rounded-full object-cover ring-1 ring-line" /> : null}
-                            <span className="min-w-0 truncate">{piece.description || "Pezzo senza descrizione"}</span>
+                            <span className="min-w-0 truncate">{piece.description || set.title || "Pezzo senza descrizione"}</span>
                           </span>
                           <span className="shrink-0 tabular-nums text-muted">
                             {worth == null ? "non calcolabile" : formatEUR(worth)}
@@ -1265,11 +1255,57 @@ export function Cofanetti({
                 </ul>
               )}
               {set.mintage == null ? <p className="mt-1 text-xs text-muted">Tiratura non nota</p> : null}
-              <div className="mt-3 flex gap-2">
+              <section className="mt-5 border-t border-line pt-4" aria-label="Prezzi nel tempo">
+                <h3 className="font-display text-xl">Prezzi nel tempo</h3>
+                {(() => {
+                  const move = historyMove(setSeriesPoints(set));
+                  const first = setSeriesPoints(set)[0];
+                  return move && first ? (
+                    <p className="mt-1 text-sm text-cream">
+                      Dal {first.date.slice(0, 4)}: da {formatEUR(move.from)} a {formatEUR(move.to)},{" "}
+                      <span className={"font-semibold tabular-nums " + (move.up ? "text-[#7fd6a0]" : "text-[#ff9a8a]")}>
+                        {move.up ? "+" : ""}
+                        {Math.round(move.pct).toLocaleString("it-IT")}%
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-sm text-muted">La percentuale parte dal prezzo pagato, se lo scrivi in Modifica con la data d'acquisto; altrimenti dal primo prezzo trovato.</p>
+                  );
+                })()}
+              <PriceChart points={setSeriesPoints(set)} />
+              <AutoPrices
+                label="Cerca i prezzi online dalla descrizione"
+                subject={{ kind: set.kind, country: set.country, year: set.year, title: set.title, search: set.contents.length === 0 ? shopSearchWords({ title: set.title, country: set.country, year: set.year, pieces: pieces.map((piece) => piece.description) }) : "" }}
+                run={cardRun.id === set.id ? cardRun.n : 0}
+                local={localPrice(set, byId)}
+                autoUse={(set.value == null || Boolean(set.valueSource)) && (set.contents.length > 0 || samePieces(pieces))}
+                onUse={(found) => {
+                  const { id: setId, ...rest } = set;
+                  // Solo pezzi liberi tutti uguali: il prezzo trovato è di un pezzo, quindi va su ogni pezzo e il totale li somma.
+                  if (set.contents.length === 0 && samePieces(pieces)) {
+                    const whole = Math.round(found.price * pieces.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0) * 100) / 100;
+                    onUpdate(setId, {
+                      ...rest,
+                      value: null,
+                      valueSource: "",
+                      valueDate: "",
+                      freePieces: pieces.map((piece) => ({ ...piece, value: found.price, valueSource: found.source, valueDate: found.date })),
+                      history: [...(rest.history ?? []).filter((row) => row.date !== found.date), { date: found.date, price: whole, source: found.source }].sort((x, y) => x.date.localeCompare(y.date)),
+                    });
+                    return;
+                  }
+                  onUpdate(setId, withFound({ ...rest, freePieces: rest.freePieces ?? [] }, found));
+                }}
+              />
+              </section>
+              <div className="mt-4 flex gap-2">
                 <button
                   type="button"
-                  className="min-h-11 rounded-full px-3 text-sm ring-1 ring-line"
-                  onClick={() => startEdit(set)}
+                  className="min-h-11 rounded-full px-4 text-sm ring-1 ring-line"
+                  onClick={() => {
+                    setOpenId(null);
+                    startEdit(set);
+                  }}
                 >
                   Modifica
                 </button>
@@ -1281,7 +1317,7 @@ export function Cofanetti({
                   Elimina
                 </button>
               </div>
-                </>
+                </BottomSheet>
               ) : null}
             </li>
           );

@@ -109,14 +109,14 @@ export const findPrices = createServerFn({ method: "POST" })
               const year = data.year > 0 ? data.year : null;
               const maUrl = maShopsFreeUrl(data.search);
               let maPage = maUrl ? await fetchText(maUrl, 10_000) : null;
-              let listings = maPage?.status === 200 ? maShopsFree(parseMaShops(maPage.text), year) : [];
+              let listings = maPage?.status === 200 ? maShopsFree(parseMaShops(maPage.text), year, /kursm/i.test(data.search)) : [];
               // Troppe parole danno spesso zero risultati: seconda prova con le prime quattro (paese, valore, anno).
               const shortUrl = listings.length === 0 ? maShopsFreeUrl(data.search.split(" ").slice(0, 4).join(" ")) : null;
               if (shortUrl && shortUrl !== maUrl) {
                 const again = await fetchText(shortUrl, 10_000);
                 if (again?.status === 200) {
                   maPage = again;
-                  listings = maShopsFree(parseMaShops(again.text), year);
+                  listings = maShopsFree(parseMaShops(again.text), year, /kursm/i.test(data.search));
                 }
               }
               return { listings, asked: Boolean(maUrl), answered: maPage?.status === 200 };
