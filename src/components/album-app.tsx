@@ -4,7 +4,9 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 import { Close as DialogClose, Content as DialogContent, Description as DialogDescription, Overlay as DialogOverlay, Portal as DialogPortal, Root as Dialog, Title as DialogTitle } from "@radix-ui/react-dialog";
 import { Check, ChevronLeft, Minus, Plus, X, ZoomIn } from "lucide-react";
-import { AlbumSegments, AlbumToolbar, AppHeader, BottomNav, BottomSheet, FilterSheet, MoreSheet, PlusSheet } from "@/components/album-chrome";
+import { motion, MotionConfig } from "motion/react";
+import { AlbumSegments, AlbumToolbar, AppHeader, BottomNav, BottomSheet, FilterSheet, MoreSheet, PlusSheet, SHEET_SPRING } from "@/components/album-chrome";
+import { Coin3D } from "@/components/coin-3d";
 import { COINS } from "@/data/coins";
 import { mergeEntries, ordinaryEntries } from "@/data/entries";
 import { ORDINARY_FACES } from "@/data/ordinarie";
@@ -536,10 +538,11 @@ export function AlbumApp() {
 	const lastRun = useCollection((st) => st.lastPriceRun);
 	const priceLine = priceJob ? `Interrotto: ne restano ${priceJob.ids.length}` : lastRun?.at ? `Ultimo giro completo: ${formatIssued(lastRun.at)}` : "Cerca online i prezzi delle monete in album";
 	return (
+		<MotionConfig reducedMotion="user">
 		<div className="min-h-dvh text-cream">
 			{offline ? <p className="bg-raised px-4 py-1 text-center text-xs text-muted">Sei senza rete. L'album funziona lo stesso.</p> : null}
 			<AppHeader owned={officialOwned} total={COINS.length} valueLine={valueLine} onValue={() => go("valore")} onMore={() => setMoreOpen(true)} />
-			<main className="mx-auto max-w-3xl px-4 pt-3 pb-28">
+			<motion.main key={mainView} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: [0.2, 0.7, 0.2, 1] }} className="mx-auto max-w-3xl px-4 pt-3 pb-32">
 				{!uiReady ? null : (
 					<>
 						{Object.values(holdings).some((row) => row.mintReview) ? (
@@ -655,7 +658,7 @@ export function AlbumApp() {
 						)}
 					</>
 				)}
-			</main>
+			</motion.main>
 			<BottomNav active={mainView} onGo={go} onPlus={() => setPlusOpen(true)} />
 			{filterOpen ? (
 				<FilterSheet
@@ -786,6 +789,7 @@ export function AlbumApp() {
 			) : null}
 			{zoom ? <CoinZoom shot={zoom} onClose={() => setZoom(null)} /> : null}
 		</div>
+		</MotionConfig>
 	);
 }
 /** Intestazione di gruppo: anno o paese, con quante ne hai. */
@@ -1055,6 +1059,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 	const provenance = coin.medal ? "Non entra nel totale" : origin.source === "quotazione" ? `Quotazione${seen ? ` del ${formatIssued(seen.date)}` : market ? ` del ${formatIssued(market.asOf)}` : ""}` : origin.source === "tuo" ? "Prezzo tuo" : origin.source === "facciale" ? "Facciale" : "Stima";
 	const boxes = sets.filter((item) => item.qty > 0 && item.contents.includes(coin.id));
 	const [tab, setTab] = useState(qty > 0 ? "mia" : "scheda");
+	const [shownSide, setShownSide] = useState("fronte");
 	const [priceDraft, setPriceDraft] = useState(holding.valueOverride != null ? String(holding.valueOverride).replace(".", ",") : "");
 	const [paidDraft, setPaidDraft] = useState(holding.paid != null ? String(holding.paid).replace(".", ",") : "");
 	useEffect(() => {
@@ -1096,39 +1101,41 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 			}}
 		>
 			<DialogPortal>
-				<DialogOverlay className="fixed inset-0 z-40 bg-ink/80" />
-				<DialogContent className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl border-t border-line bg-surface outline-none">
+				<DialogOverlay className="sheet-veil fixed inset-0 z-40" />
+				<DialogContent asChild>
+				<motion.div initial={{ y: "100%" }} animate={{ y: 0 }} transition={SHEET_SPRING} className="sheet-body fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl outline-none">
 					<span className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#3a4d80]" aria-hidden="true" />
 					<div className="min-h-0 flex-1 overflow-y-auto">
+						{coin.custom || coin.ordinary ? null : (
+							<div className="coin-stage relative -mt-4 px-4 pt-7 pb-2">
+								<Coin3D front={coinSrc(coin.id)} back={commonSrc(coin.year)} title={coin.title} onSide={setShownSide} />
+								<div className="mt-1 flex items-center justify-between gap-2">
+									<p className="text-[13px] text-muted" aria-live="polite">
+										{shownSide === "fronte" ? "Lato nazionale" : coin.year < 2007 ? "Lato comune 2002" : "Lato comune 2007"}
+										<span className="text-muted-2">, tocca per girarla</span>
+									</p>
+									<button
+										type="button"
+										className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-ink/60 px-3 text-[13px] text-cream ring-1 ring-line"
+										aria-label={shownSide === "fronte" ? `Ingrandisci il lato nazionale di ${coin.title}` : "Ingrandisci il retro, il lato comune"}
+										onClick={() =>
+											shownSide === "fronte"
+												? onZoom({ src: coinSrc(coin.id), alt: `Lato nazionale di ${coin.title}`, caption: `${coin.country} ${coin.year} — lato nazionale`, code: coin.code })
+												: onZoom({ src: commonSrc(coin.year), alt: "Lato comune da 2 euro", caption: `${coin.year < 2007 ? "Lato comune 2002" : "Lato comune 2007"}`, code: "EU" })
+										}
+									>
+										<ZoomIn className="size-3.5" aria-hidden="true" />
+										Ingrandisci
+									</button>
+								</div>
+							</div>
+						)}
 						<div className="flex items-start gap-3.5 pt-1 pr-2 pl-5">
 							{coin.custom || coin.ordinary ? (
 								<span className="mt-2 shrink-0">
 									<CoinFace id={coin.id} alt="" hero className="size-24" sizes="96px" mark={coin.ordinary ? coin.code : coin.medal ? "Med" : formatFace(coin.face).replace(/\s*€/, "")} year={coin.year} />
 								</span>
-							) : (
-								<div className="mt-2 flex shrink-0 flex-col items-center gap-2">
-								<button
-									type="button"
-									className="relative shrink-0 rounded-full"
-									aria-label={`Ingrandisci il lato nazionale di ${coin.title}`}
-									onClick={() => onZoom({ src: coinSrc(coin.id), alt: `Lato nazionale di ${coin.title}`, caption: `${coin.country} ${coin.year} — lato nazionale`, code: coin.code })}
-								>
-									<CoinFace id={coin.id} alt="" hero className="size-24" sizes="96px" />
-									<span className="absolute right-0 bottom-0 grid size-7 place-items-center rounded-full bg-ink/85 text-cream ring-1 ring-line">
-										<ZoomIn className="size-3.5" aria-hidden="true" />
-									</span>
-								</button>
-								<button
-									type="button"
-									className="flex min-h-11 items-center gap-1.5 rounded-full bg-raised py-1 pr-3 pl-1 text-xs text-cream ring-1 ring-line"
-									aria-label="Ingrandisci il retro, il lato comune"
-									onClick={() => onZoom({ src: commonSrc(coin.year), alt: "Lato comune da 2 euro", caption: `${coin.year < 2007 ? "Lato comune 2002" : "Lato comune 2007"}`, code: "EU" })}
-								>
-									<CoinFace id={`retro-${coin.year < 2007 ? 2002 : 2007}`} alt="" mark="EU" year={coin.year} className="size-9" sizes="36px" />
-									Retro
-								</button>
-								</div>
-							)}
+							) : null}
 							<div className="min-w-0 flex-1 pt-3">
 								<p className="flex items-center gap-2 text-[12px] tracking-[0.12em] text-gold uppercase">
 									{coin.code ? <Flag code={coin.code} className="h-3.5 w-5 shrink-0" /> : null}
@@ -1205,17 +1212,18 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 								</div>
 							</fieldset>
 						</div>
-						<div className="sticky top-0 z-10 mt-3 flex border-b border-line bg-surface px-4" role="tablist" aria-label="Sezioni della scheda">
+						<div className="sheet-tabs sticky top-0 z-10 mt-3 flex border-b border-line px-4" role="tablist" aria-label="Sezioni della scheda">
 							{tabs.map(([id, label]) => (
 								<button
 									key={id}
 									type="button"
 									role="tab"
 									aria-selected={tab === id}
-									className={"-mb-px min-h-11 flex-1 border-b-2 text-[15px] " + (tab === id ? "border-gold font-semibold text-gold" : "border-transparent text-muted")}
+									className={"relative min-h-11 flex-1 text-[15px] " + (tab === id ? "font-semibold text-gold" : "text-muted")}
 									onClick={() => setTab(id)}
 								>
 									{label}
+									{tab === id ? <motion.span layoutId="sheet-tab" className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-gold" transition={{ type: "spring", stiffness: 480, damping: 38 }} aria-hidden="true" /> : null}
 								</button>
 							))}
 						</div>
@@ -1355,6 +1363,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 						<Check className="size-4 text-gold" strokeWidth={2.4} aria-hidden="true" />
 						Ogni modifica si salva da sola
 					</p>
+				</motion.div>
 				</DialogContent>
 			</DialogPortal>
 		</Dialog>

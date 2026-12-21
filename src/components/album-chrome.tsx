@@ -1,6 +1,7 @@
 import { Close as DialogClose, Content as DialogContent, Description as DialogDescription, Overlay as DialogOverlay, Portal as DialogPortal, Root as Dialog, Title as DialogTitle } from "@radix-ui/react-dialog";
 import { ArrowLeftRight, BookOpen, Camera, ChevronRight, Compass, Download, LayoutGrid, List, MoreHorizontal, Package, PenLine, Plus, RefreshCw, Search, SlidersHorizontal, TrendingUp, X } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
+import { motion } from "motion/react";
 import { COIN_YEARS } from "@/data/coins";
 import { Flag } from "@/components/flags";
 
@@ -10,6 +11,9 @@ export type MainView = "album" | "esplora" | "valore" | "scambi";
 
 const chipOn = "bg-gold font-medium text-ink ring-1 ring-gold";
 const chipOff = "bg-surface text-cream ring-1 ring-line";
+
+/** Come salgono i pannelli dal basso: una molla corta, senza rimbalzo. */
+export const SHEET_SPRING = { type: "spring", stiffness: 340, damping: 34, mass: 0.9 } as const;
 
 /** Pannello che sale dal basso: titolo, chiusura, contenuto che scorre, piede fisso. */
 export function BottomSheet({
@@ -37,10 +41,14 @@ export function BottomSheet({
       }}
     >
       <DialogPortal>
-        <DialogOverlay className="fixed inset-0 z-40 bg-ink/80" />
-        <DialogContent
+        <DialogOverlay className="sheet-veil fixed inset-0 z-40" />
+        <DialogContent asChild>
+        <motion.div
+          initial={{ y: "100%" }}
+          animate={{ y: 0 }}
+          transition={SHEET_SPRING}
           className={
-            "fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-lg flex-col rounded-t-3xl border-t border-line bg-surface outline-none " +
+            "sheet-body fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-lg flex-col rounded-t-3xl outline-none " +
             (tall ? "h-[92dvh]" : "max-h-[88dvh]")
           }
         >
@@ -59,6 +67,7 @@ export function BottomSheet({
           </DialogDescription>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-3 pb-5">{children}</div>
           {footer ? <div className="shrink-0 border-t border-line px-5 pt-3 pb-5">{footer}</div> : null}
+        </motion.div>
         </DialogContent>
       </DialogPortal>
     </Dialog>
@@ -107,7 +116,7 @@ export function AppHeader({
   onMore: () => void;
 }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-ink/92 backdrop-blur-md">
+    <header className="app-head sticky top-0 z-20">
       <div className="mx-auto flex max-w-3xl items-center gap-3 py-2 pr-1 pl-4">
         <h1 className="sr-only">Album €2</h1>
         <ProgressRing share={total > 0 ? owned / total : 0} />
@@ -141,24 +150,25 @@ export function BottomNav({ active, onGo, onPlus }: { active: MainView | null; o
       <button
         key={entry.id}
         type="button"
-        className={"flex min-h-[60px] flex-col items-center justify-center gap-1 text-xs leading-none " + (on ? "font-semibold text-gold" : "text-muted")}
+        className={"relative flex min-h-[60px] flex-col items-center justify-center gap-1 text-xs leading-none " + (on ? "font-semibold text-gold" : "text-muted")}
         aria-current={on ? "page" : undefined}
         onClick={() => onGo(entry.id)}
       >
-        <Icon className="size-[22px]" strokeWidth={1.75} aria-hidden="true" />
-        {entry.label}
+        {on ? <motion.span layoutId="nav-glow" className="nav-glow absolute inset-x-1.5 inset-y-1.5 rounded-[18px]" transition={{ type: "spring", stiffness: 420, damping: 34 }} aria-hidden="true" /> : null}
+        <Icon className="relative size-[22px]" strokeWidth={1.75} aria-hidden="true" />
+        <span className="relative">{entry.label}</span>
       </button>
     );
   };
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-[rgba(227,184,74,0.22)] bg-ink pb-[env(safe-area-inset-bottom)]" aria-label="Sezioni">
-      <div className="mx-auto grid max-w-3xl grid-cols-5 items-center">
+    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(10px,env(safe-area-inset-bottom))]" aria-label="Sezioni">
+      <div className="app-nav pointer-events-auto mx-auto grid max-w-md grid-cols-5 items-center rounded-[26px] px-1">
         {item(NAV[0])}
         {item(NAV[1])}
         <span className="grid place-items-center">
           <button
             type="button"
-            className="-mt-5 grid size-14 place-items-center rounded-full border-4 border-ink bg-gold text-ink shadow-[0_6px_16px_rgba(0,0,0,0.5)]"
+            className="plus-coin -mt-6 grid size-[58px] place-items-center rounded-full text-ink"
             aria-label="Aggiungi"
             onClick={onPlus}
           >
@@ -195,12 +205,13 @@ export function AlbumSegments({
           type="button"
           aria-pressed={scope === id}
           className={
-            "min-h-10 flex-auto rounded-[10px] px-1.5 text-[13px] whitespace-nowrap tabular-nums " +
-            (scope === id ? "bg-[#16264f] font-semibold text-gold" : "text-muted")
+            "relative min-h-10 flex-auto rounded-[10px] px-1.5 text-[13px] whitespace-nowrap tabular-nums " +
+            (scope === id ? "font-semibold text-gold" : "text-muted")
           }
           onClick={() => setScope(id)}
         >
-          {label} · {counts[id]}
+          {scope === id ? <motion.span layoutId="seg-pill" className="seg-pill absolute inset-0 rounded-[10px]" transition={{ type: "spring", stiffness: 460, damping: 36 }} aria-hidden="true" /> : null}
+          <span className="relative">{label} · {counts[id]}</span>
         </button>
       ))}
     </div>
