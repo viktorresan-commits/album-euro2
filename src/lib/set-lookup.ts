@@ -6,6 +6,7 @@ import { ORDINARY_FACES } from "@/data/ordinarie";
 import { codeForCountry } from "@/data/entries";
 import { PRICE_DB_URL } from "@/data/price-db";
 import { coinPageUrl, parseCoinPage } from "@/lib/coin-page";
+import { catalogEbay, maShopsCoinUrl, maShopsForCoin, parseMaShops } from "@/lib/open-listings";
 import { dbBase, dbRows, VARIANT_LABEL } from "@/lib/price-db";
 import {
   AUTO_KINDS,
@@ -247,9 +248,25 @@ export const findPrices = createServerFn({ method: "POST" })
     const coinSlug = data.kind === "moneta" && data.id ? PRICE_DB_URL[data.id] : undefined;
     const none: Ask = { text: null, why: "" };
 
-    const [page, coinPage, markets, shops] = await Promise.all([
+    // Annunci letti direttamente, senza chiavi: eBay dalla scheda del catalogo, MA-Shops dalla sua pagina di ricerca.
+    const coinPagePromise = coinSlug ? fetchText(coinPageUrl(coinSlug), 12_000) : Promise.resolve(undefined);
+    const coin = data.kind === "moneta" && data.id ? COINS.find((item) => item.id === data.id) : undefined;
+    const openPromise: Promise<Listing[]> = coin
+      ? coinPagePromise.then(async (fetched) => {
+          const code = coin.id.slice(0, 2);
+          const ebay = fetched?.status === 200 ? catalogEbay(fetched.text, coin.year) : { listings: [], words: [] };
+          const maUrl = maShopsCoinUrl(code, coin.year);
+          const maPage = maUrl ? await fetchText(maUrl, 10_000) : null;
+          const alone = COINS.filter((item) => item.year === coin.year && item.id.slice(0, 2) === code).length === 1;
+          const ma = maPage?.status === 200 ? maShopsForCoin(parseMaShops(maPage.text), { code, year: coin.year, words: ebay.words, alone }) : [];
+          return [...ebay.listings, ...ma];
+        })
+      : Promise.resolve([]);
+
+    const [page, coinPage, open, markets, shops] = await Promise.all([
       catalogUrl ? fetchText(catalogUrl, 12_000) : Promise.resolve(undefined),
-      coinSlug ? fetchText(coinPageUrl(coinSlug), 12_000) : Promise.resolve(undefined),
+      coinPagePromise,
+      openPromise.catch(() => [] as Listing[]),
       web
         ? askGrok(
             apiKey as string,
@@ -284,7 +301,8 @@ export const findPrices = createServerFn({ method: "POST" })
     let catalog = page?.status === 200 ? rankCatalog(parseSetsPage(page.text), data.kind === "moneta" ? { ...data, kind: "altro" } : (data as { kind: AutoKind; title: string; extras: string })) : [];
     if (coinSlug && coinPage?.status === 200) catalog = coinCatalog(data.id, coinSlug, coinPage.text);
     const found = readListings(`{"listings":${JSON.stringify([...readListings(markets.text ?? ""), ...readListings(shops.text ?? "")])}}`);
-    const listings = (await verify(found)).sort((a, b) => Number(b.verified) - Number(a.verified) || Number(b.sold) - Number(a.sold) || a.price - b.price);
+    const direct = new Set(open.map((row) => row.url.split("?")[0]));
+    const listings = [...open, ...(await verify(found)).filter((row) => !direct.has(row.url.split("?")[0]))].sort((a, b) => Number(b.verified) - Number(a.verified) || Number(b.sold) - Number(a.sold) || a.price - b.price);
     const summary = summarize(catalog[0]?.price ?? null, listings);
 
     const result: PricesResult = {
@@ -295,7 +313,7 @@ export const findPrices = createServerFn({ method: "POST" })
       summary,
       tried: {
         catalog: !catalogUrl && !coinSlug ? "saltato" : (coinSlug ? coinPage : page) == null ? "errore" : catalog.length > 0 ? "trovato" : "assente",
-        web: !apiKey ? "spento" : !web || (markets.text == null && shops.text == null) ? "errore" : listings.length > 0 ? "trovato" : "vuoto",
+        web: listings.length > 0 ? "trovato" : !apiKey ? (coin ? "vuoto" : "spento") : !web || (markets.text == null && shops.text == null) ? "errore" : "vuoto",
       },
       webNote: !apiKey
         ? ""

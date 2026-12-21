@@ -193,7 +193,7 @@ export function AutoPrices({
       {found && found.listings.length > 0 ? (
         <>
           <p className="mt-3 text-xs text-muted">
-            Annunci trovati: {found.listings.length}. «Riletto» vuol dire che ho riaperto la pagina e il prezzo c'è.
+            Annunci trovati: {found.listings.length}. «Riletto» vuol dire che il prezzo l'ho letto io dalla pagina. Possono essere versioni diverse (coincard, fondo specchio): guarda il titolo.
           </p>
           <ul>
             {found.listings.map((row) => (
