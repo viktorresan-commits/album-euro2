@@ -11,7 +11,7 @@ function axisEUR(value: number): string {
   }).format(value);
 }
 
-function shortDate(iso: string): string {
+function shortDay(iso: string): string {
   const date = new Date(`${iso.slice(0, 10)}T12:00:00`);
   if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short" }).format(date);
@@ -53,7 +53,8 @@ export function Spark({ values, dates }: { values: number[]; dates?: string[] })
   );
 }
 
-export function HistoryChart({ points }: { points: ValuePoint[] }) {
+export function HistoryChart({ points, yearly = false, estimateLabel = "Stima, senza quotazione", nominalLabel = "Facciale" }: { points: ValuePoint[]; yearly?: boolean; estimateLabel?: string; nominalLabel?: string }) {
+  const shortDate = yearly ? (iso: string) => iso.slice(0, 4) : shortDay;
   const [index, setIndex] = useState<number | null>(null);
   if (points.length < 1) return null;
   const valued = points.map(pointValue);
@@ -105,7 +106,7 @@ export function HistoryChart({ points }: { points: ValuePoint[] }) {
         aria-label={
           single
             ? `Un solo punto, ${formatEUR(valued[0])} il ${shortDate(points[0].date)}. Il grafico parte dal secondo giorno.`
-            : `Valore da ${formatEUR(valued[0])} a ${formatEUR(valued[valued.length - 1])}. Facciale tratteggiato${showEstimate ? ". La linea punteggiata è la stima interna" : ""}`
+            : `Valore da ${formatEUR(valued[0])} a ${formatEUR(valued[valued.length - 1])}. ${nominalLabel} tratteggiato${showEstimate ? `. Linea punteggiata: ${estimateLabel.toLowerCase()}` : ""}`
         }
         onPointerDown={pick}
         onPointerMove={(event) => {
@@ -124,12 +125,14 @@ export function HistoryChart({ points }: { points: ValuePoint[] }) {
         {showEstimate && !single ? <polyline points={line(estimated)} fill="none" stroke="#8fa0c4" strokeWidth="1.4" strokeDasharray="2 3" /> : null}
         {!single ? <polyline points={line(nominal)} fill="none" stroke="#7aa2e3" strokeWidth="1.6" strokeDasharray="5 4" /> : null}
         {!single ? <polyline points={line(valued)} fill="none" stroke="#f3d07a" strokeWidth="2.5" /> : null}
-        {valued.map((value, i) => (
-          <circle key={points[i].date + i} cx={x(i)} cy={y(value)} r={i === index ? 5 : 3} fill="#f3d07a" />
-        ))}
+        {valued.map((value, i) =>
+          yearly && points.length > 14 && i !== index && i !== points.length - 1 ? null : (
+            <circle key={points[i].date + i} cx={x(i)} cy={y(value)} r={i === index ? 5 : 3} fill="#f3d07a" />
+          ),
+        )}
         {index != null ? <line x1={x(index)} x2={x(index)} y1={top} y2={height - bottom} stroke="#f3d07a" strokeWidth="1" /> : null}
         {labelAt.map((i) => (
-          <text key={points[i].date + i} x={x(i)} y={height - 8} textAnchor="middle" fill="#F2EDE3" fontSize="10">
+          <text key={points[i].date + i} x={x(i)} y={height - 8} textAnchor={!single && i === points.length - 1 ? "end" : "middle"} fill="#F2EDE3" fontSize="10">
             {shortDate(points[i].date)}
           </text>
         ))}
@@ -138,6 +141,8 @@ export function HistoryChart({ points }: { points: ValuePoint[] }) {
       {active ? (
         <p className="worth-slab mt-2 rounded-2xl px-3 py-2 text-sm tabular-nums text-cream">
           {shortDate(active.date)} · {formatEUR(pointValue(active))}
+          {yearly && Math.abs(active.estimated - pointValue(active)) > 0.009 ? ` · fior di conio ${formatEUR(active.estimated)}` : ""}
+          {yearly ? ` · ${active.pieces} pezzi` : ""}
         </p>
       ) : (
         <p className="mt-2 text-xs text-muted">Tocca il grafico: escono la data e la cifra.</p>
@@ -147,11 +152,11 @@ export function HistoryChart({ points }: { points: ValuePoint[] }) {
           <span className="inline-block h-0.5 w-4 bg-gold" /> Valore
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-0 w-4 border-t border-dashed border-[#7aa2e3]" /> Facciale
+          <span className="inline-block h-0 w-4 border-t border-dashed border-[#7aa2e3]" /> {nominalLabel}
         </span>
         {showEstimate ? (
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-0 w-4 border-t border-dotted border-[#8fa0c4]" /> Stima, senza quotazione
+            <span className="inline-block h-0 w-4 border-t border-dotted border-[#8fa0c4]" /> {estimateLabel}
           </span>
         ) : null}
       </figcaption>

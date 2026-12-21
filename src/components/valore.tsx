@@ -2,11 +2,12 @@ import { dbStamp } from "@/lib/price-db";
 import { useMemo, useState } from "react";
 import type { Entry } from "@/data/entries";
 import { formatEUR, gradeUnit, isMint, quotedUnit } from "@/data/values";
-import { setsContaining, type AlbumTotals } from "@/data/album-totals";
+import { setContribution, setsContaining, type AlbumTotals } from "@/data/album-totals";
+import { issueTimeline, priceAt, type TimelinePiece } from "@/lib/issue-timeline";
 import { formatIssued } from "@/data/facts";
 import { rarityOf } from "@/data/rarity";
 import { CompositionBar, CountryBars, HistoryChart, RarityBars, YearBars } from "@/components/value-chart";
-import { addDays, addedValueOf, decomposeValue, pointValue, sliceHistory, todayISO, topRisers } from "@/lib/album-insights";
+import { pointValue, todayISO, topRisers } from "@/lib/album-insights";
 import { holdingOf, useCollection, type CoinSet, type Holding } from "@/lib/collection";
 import { ordinaryImg } from "@/data/ordinarie-img";
 import { albumQuoteCoverage, seriesPoints } from "@/lib/price-history";
@@ -84,25 +85,10 @@ export function Valore({
   onHistory: () => void;
   onYear: (year: number) => void;
 }) {
-  const history = useCollection((s) => s.valueHistory ?? []);
   const lastRun = useCollection((s) => s.lastPriceRun);
-  const [span, setSpan] = useState<Span>("1y");
+  const [span, setSpan] = useState<Span>("all");
   const [allCountries, setAllCountries] = useState(false);
   const today = todayISO();
-  const window = useMemo(() => sliceHistory(history, today, span), [history, today, span]);
-  const rows = useMemo(
-    () =>
-      entries.map((coin) => {
-        const holding = holdingOf(holdings, coin.id);
-        return {
-          qty: holding.qty,
-          medal: coin.medal,
-          estimated: quotedUnit(coin, holding, holding.grade).price,
-          addedAt: holding.addedAt,
-        };
-      }),
-    [entries, holdings],
-  );
   const risers = useMemo(
     () =>
       topRisers(
@@ -117,28 +103,44 @@ export function Valore({
     [entries, holdings, today],
   );
 
-  const then = window[0];
-  const baseline = then ? pointValue(then) : 0;
-  const split = then ? decomposeValue(baseline, totals.valued, addedValueOf(rows, then.date)) : null;
-  const cut = span === "6m" ? addDays(today, -183) : span === "1y" ? addDays(today, -366) : (history[0]?.date ?? today);
-  const covered = Boolean(then && then.date <= cut);
-  const where = !then
-    ? ""
-    : !covered
-      ? `Dal ${formatIssued(then.date)}`
-      : span === "6m"
-        ? "In sei mesi"
-        : span === "1y"
-          ? "In un anno"
-          : "Da quando registri il valore";
-  const deltaLine =
-    split == null
-      ? ""
-      : split.delta > 0
-        ? `${where} il valore è salito di ${signed(split.delta)}`
-        : split.delta < 0
-          ? `${where} il valore è sceso di ${formatEUR(Math.abs(split.delta))}`
-          : `${where} il valore è fermo.`;
+  // Il valore dalle emissioni a oggi: un punto per anno, con i soli pezzi già usciti.
+  const timeline = useMemo(() => {
+    const inSets = setsContaining(sets);
+    const byId = Object.fromEntries(entries.map((coin) => [coin.id, coin]));
+    const pieces: TimelinePiece[] = [];
+    for (const coin of entries) {
+      const h = holdings[coin.id];
+      if (!h || h.qty < 1 || coin.medal || inSets.has(coin.id)) continue;
+      const face = coin.face ?? 2;
+      const now = quotedUnit(coin, h, h.grade).price;
+      const series = coin.custom ? [] : seriesPoints(coin, h, null);
+      const market = (date: string) => h.qty * Math.max(face, priceAt(series, date) ?? gradeUnit(coin, "fdc"));
+      pieces.push({
+        year: coin.year,
+        pieces: h.qty,
+        sure: h.qty * (coin.custom ? now : face),
+        valueAt: isMint(h.grade) && !coin.custom ? (date) => h.qty * Math.max(face, priceAt(series, date) ?? now) : () => h.qty * now,
+        marketAt: coin.custom || coin.ordinary ? () => h.qty * now : market,
+      });
+    }
+    const raw = sets.filter((set) => set.qty >= 1).map((set) => ({ set, value: setContribution(set, { byId, metal: { argento: null, oro: null }, holdings }) ?? 0 }));
+    const rawSum = raw.reduce((sum, row) => sum + row.value, 0);
+    const scale = rawSum > 0 ? totals.sets.value / rawSum : 0;
+    for (const row of raw) {
+      const value = row.value * scale;
+      if (value <= 0) continue;
+      pieces.push({ year: row.set.year > 0 ? row.set.year : Number(today.slice(0, 4)), pieces: row.set.qty, sure: value, valueAt: () => value, marketAt: () => value });
+    }
+    const points = issueTimeline(pieces, today);
+    // L'ultimo punto è il totale che vedi in alto, al centesimo.
+    if (points.length > 0) {
+      const last = points[points.length - 1];
+      points[points.length - 1] = { ...last, nominal: Math.round((totals.nominal + totals.sets.value) * 100) / 100, valued: totals.high, estimated: Math.max(last.estimated, totals.high) };
+    }
+    return points;
+  }, [entries, holdings, sets, totals, today]);
+  const timelineShown = span === "all" ? timeline : timeline.slice(-(span === "6m" ? 6 : 11));
+  const timelineLast = timeline[timeline.length - 1] ?? { date: today, nominal: 0, estimated: 0, valued: 0, pieces: 0 };
 
   const contained = useMemo(() => setsContaining(sets), [sets]);
   const yearNow = Number(today.slice(0, 4));
@@ -400,9 +402,9 @@ export function Valore({
       <div className="mt-4 flex gap-2" role="group" aria-label="Periodo">
         {(
           [
-            ["6m", "6 mesi"],
-            ["1y", "1 anno"],
-            ["all", "Sempre"],
+            ["6m", "5 anni"],
+            ["1y", "10 anni"],
+            ["all", "Dall'emissione"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -417,33 +419,22 @@ export function Valore({
         ))}
       </div>
 
-      {history.length < 1 || window.length < 1 ? (
-        <p className="mt-4 text-sm leading-relaxed text-cream">Il primo punto si scrive quando apri l’app.</p>
+      {timeline.length < 1 ? (
+        <p className="mt-4 text-sm leading-relaxed text-cream">Segna la prima moneta: il grafico parte dal suo anno di emissione.</p>
       ) : (
-        <HistoryChart points={window.length > 0 ? window : history.slice(-1)} />
-      )}
-
-      {history.length >= 2 && window.length >= 2 && split ? (
-        <div className="worth-slab mt-4 rounded-[22px] p-4">
-          <p className="text-sm leading-relaxed text-cream">{deltaLine}</p>
-          {split.added == null ? (
-            <p className="mt-3 text-sm leading-relaxed text-cream">
-              La scomposizione parte dalle monete aggiunte da ora in poi. Quelle già in album non hanno una data, e non la invento.
+        <>
+          <HistoryChart points={timelineShown} yearly nominalLabel="Valore sicuro" estimateLabel="Se fossero fior di conio" />
+          <div className="worth-slab mt-4 rounded-[22px] p-4">
+            <p className="text-sm leading-relaxed text-cream">
+              Dal {timeline[0].date.slice(0, 4)} a oggi, per i pezzi che hai adesso: {formatEUR(pointValue(timeline[timeline.length - 1]))} nell'album
+              {timelineLast.estimated - pointValue(timelineLast) > 0.009 ? `, ${formatEUR(timelineLast.estimated)} se fossero tutti fior di conio` : ""}.
             </p>
-          ) : (
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <div className="rounded-2xl bg-ink/40 p-3">
-                <p className="text-[11px] text-cream">Monete aggiunte dopo</p>
-                <p className="mt-1 font-display text-xl tabular-nums">{formatEUR(split.added)}</p>
-              </div>
-              <div className="rounded-2xl bg-ink/40 p-3">
-                <p className="text-[11px] text-cream">Movimento dei prezzi</p>
-                <p className="mt-1 font-display text-xl tabular-nums">{signed(split.movement ?? 0)}</p>
-              </div>
-            </div>
-          )}
-        </div>
-      ) : null}
+            <p className="mt-2 text-xs leading-relaxed text-muted">
+              Ogni anno contano solo i pezzi già usciti in quell'anno. Non è la storia dei tuoi acquisti: le date in cui li hai presi non le conosco. I cofanetti e i pezzi più vecchi del primo anno entrano dal primo punto, al valore di oggi.
+            </p>
+          </div>
+        </>
+      )}
 
       <h3 className="mt-6 font-display text-xl">Salite di più</h3>
       {risers.length === 0 ? (
@@ -488,9 +479,7 @@ export function Valore({
 
 
       <p className="mt-4 text-xs leading-relaxed text-muted">
-        {history[0]
-          ? `La linea oro è il valore: quotazione importata dove c’è, stima dove non c’è. Parte dal ${formatIssued(history[0].date)}. La blu tratteggiata è il facciale. Sono prezzi richiesti, non pezzi venduti.`
-          : "Non c’è ancora una linea. Il primo punto si scrive quando apri l’app."}
+        La linea oro è il valore dell'album: 2 euro a moneta, prezzo di mercato solo per le fior di conio, più i cofanetti. La punteggiata è quanto varrebbero fior di conio: prezzi richiesti dai negozi, non pezzi venduti.
       </p>
     </div>
   );
