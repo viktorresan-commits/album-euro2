@@ -29,9 +29,10 @@ type Rank = {
 /** Zero resta blu come il mare di carta; da lì in su va dal bronzo all'oro, senza passare dal grigio. */
 function mapColor(share: number): string {
   if (!(share > 0)) return "rgb(33,50,100)";
-  const k = Math.min(1, share);
+  // La radice allarga i valori bassi: una moneta su quaranta si deve già distinguere da metà paese.
+  const k = Math.sqrt(Math.min(1, share));
   const tone = (from: number, to: number) => Math.round(from + (to - from) * k);
-  return `rgb(${tone(112, 243)},${tone(90, 208)},${tone(48, 122)})`;
+  return `rgb(${tone(74, 243)},${tone(70, 208)},${tone(72, 122)})`;
 }
 
 /** Centro e ingombro di ogni paese, in coordinate della mappa: serve per avvicinarsi a quello scelto. */
@@ -135,7 +136,7 @@ function shapeOf(el: Element): { x: number; y: number; w: number; h: number } | 
   };
 }
 
-function paint(raw: string, fractions: Record<string, number>, selected: string | null): string {
+function paint(raw: string, fractions: Record<string, number>, selected: string | null, notes: Record<string, string> = {}): string {
   const doc = new DOMParser().parseFromString(raw, "image/svg+xml");
   const svg = doc.querySelector("svg");
   if (!svg) return "";
@@ -186,6 +187,16 @@ function paint(raw: string, fractions: Record<string, number>, selected: string 
     text.setAttribute("pointer-events", "none");
     text.textContent = id;
     svg.appendChild(text);
+    const note = notes[id];
+    if (note) {
+      // Sotto la sigla, il numero che conta per la vista scelta: quante ne hai, quanto vale, quante mancano.
+      const sub = text.cloneNode(false) as SVGTextElement;
+      sub.setAttribute("y", (y + 27).toFixed(1));
+      sub.setAttribute("font-size", "21");
+      sub.setAttribute("fill", id === selected ? "#060d20" : "#f3d07a");
+      sub.textContent = note;
+      svg.appendChild(sub);
+    }
   }
   return svg.outerHTML;
 }
@@ -248,7 +259,17 @@ export function MappaEuro({
     }
     return out;
   }, [ranks, mode, maxValue, maxRare, maxMissing]);
-  const html = useMemo(() => (raw ? paint(raw, fractions, code) : ""), [raw, fractions, code]);
+  const notes = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const rank of ranks) {
+      if (mode === "valore") out[rank.code] = rank.value > 0 ? `${Math.round(rank.value)} €` : "";
+      else if (mode === "rare") out[rank.code] = rank.rare > 0 ? `${rank.rareOwned}/${rank.rare}` : "";
+      else if (mode === "mancanti") out[rank.code] = String(rank.all - rank.owned);
+      else out[rank.code] = rank.all > 0 ? `${rank.owned}/${rank.all}` : "";
+    }
+    return out;
+  }, [ranks, mode]);
+  const html = useMemo(() => (raw ? paint(raw, fractions, code, notes) : ""), [raw, fractions, code, notes]);
   const anchors = useMemo(() => (raw ? anchorsOf(raw) : {}), [raw]);
   const boxes = useMemo(() => (raw ? boxesOf(raw) : {}), [raw]);
   const selected = code ? byCode[code] : undefined;
@@ -417,7 +438,7 @@ export function MappaEuro({
                   data-inset={iso}
                   aria-label={byCode[iso]?.country ?? iso}
                   aria-pressed={on}
-                  className={"absolute grid size-11 place-items-center rounded-full text-xs font-semibold ring-1 ring-gold " + (on ? "bg-gold text-ink" : "bg-ink text-gold")}
+                  className={"absolute grid size-9 place-items-center rounded-full text-[11px] font-semibold ring-1 ring-gold " + (on ? "bg-gold text-ink" : "bg-ink text-gold")}
                   style={{ left: `${((point.x + 40) / 1000) * 100}%`, top: `${((point.y - 16) / 1479) * 100}%`, transform: `translate(-50%, -50%) scale(${(1 / Math.sqrt(scale)).toFixed(3)})`, backgroundColor: on ? undefined : mapColor(fractions[iso] ?? 0), color: on ? undefined : (fractions[iso] ?? 0) > 0.35 ? "#060d20" : "#f2ede3" }}
                   onClick={() => pick(iso)}
                 >

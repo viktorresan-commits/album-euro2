@@ -25,6 +25,9 @@ const SOURCES: Source[] = [
   { id: "mashops", name: "MA-Shops", text: "Negozi numismatici", url: (s) => `https://www.ma-shops.com/shops/search.php?searchstr=${q(s)}` },
   { id: "delcampe", name: "Delcampe", text: "Collezionisti e negozi", url: (s) => `https://www.delcampe.net/it/collezionismo/search?term=${q(s)}` },
   { id: "numista", name: "Numista", text: "Catalogo e scambi", url: (s) => `https://it.numista.com/catalogue/index.php?r=${q(s)}&ct=coin` },
+  { id: "subito", name: "Subito", text: "Annunci di privati in Italia", url: (s) => `https://www.subito.it/annunci-italia/vendita/usato/?q=${q(s)}` },
+  { id: "historia", name: "Historia Hamburg", text: "Negozio tedesco, prezzi fissi", url: (s) => `https://www.historia-hamburg.de/catalogsearch/result/?q=${q(s)}` },
+  { id: "engel", name: "Münzen Engel", text: "Negozio tedesco, prezzi fissi", url: (s) => `https://www.muenzen-engel.de/search/?qs=${q(s)}` },
 ];
 
 function median(values: number[]): number {

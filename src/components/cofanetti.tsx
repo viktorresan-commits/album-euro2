@@ -30,7 +30,6 @@ import { AutoPrices, type FoundPrice } from "@/components/auto-prices";
 import { codeForCountry } from "@/data/entries";
 import { PRICE_DB_ASOF } from "@/data/price-db";
 import { dbRows } from "@/lib/price-db";
-import { identifySet } from "@/lib/set-lookup";
 import { commonIssueContents, pickTwoEuro, type SetGuess } from "@/lib/set-match";
 
 const COUNTRY_NAMES = [
@@ -415,39 +414,6 @@ export function Cofanetti({
     }
   }, [sets, holdings, setQty, setGrade]);
 
-  /** Foto nel modulo: riconosce, compila e fa partire la ricerca dei prezzi, senza altri tocchi. */
-  async function seeInForm(image: string) {
-    setSeen({ state: "busy", text: "Guardo la foto…" });
-    try {
-      const result = await identifySet({ data: { image } });
-      if (!result.ok) {
-        setSeen({ state: "error", text: result.error });
-        return;
-      }
-      setDraft((prev) => withGuess(prev, result.guess, entries));
-      setSeen({ state: "ok", text: guessLine(result.guess), guess: result.guess });
-      // Un foglio d'album vale la somma delle monete dentro: lì non c'è un prezzo unico da cercare.
-      if (result.guess.kind !== "serie") setFormRun((n) => n + 1);
-    } catch {
-      setSeen({ state: "error", text: "Il riconoscimento non ha risposto. Riprova, oppure compila a mano." });
-    }
-  }
-
-  /** Foto su un cofanetto già salvato: propone, e tu confermi con un tocco prima che cambi i dati. */
-  async function seeInCard(id: string, image: string) {
-    setCardSeen({ id, state: "busy", text: "Guardo la foto…" });
-    try {
-      const result = await identifySet({ data: { image } });
-      if (!result.ok) {
-        setCardSeen({ id, state: "error", text: result.error });
-        return;
-      }
-      setCardSeen({ id, state: "ok", text: guessLine(result.guess), guess: result.guess });
-    } catch {
-      setCardSeen({ id, state: "error", text: "Il riconoscimento non ha risposto. Riprova tra poco." });
-    }
-  }
-
   function applyToCard(set: CoinSet, guess: SetGuess) {
     const { id, ...rest } = set;
     onUpdate(id, withGuess({ ...rest, freePieces: rest.freePieces ?? [] }, guess, entries));
@@ -556,7 +522,6 @@ export function Cofanetti({
             country={draft.country}
             year={draft.year}
             onCoin={addFromPhoto}
-            onPhoto={(image) => void seeInForm(image)}
           />
           {seen ? (
             <p className={`mt-2 rounded-2xl p-3 text-sm ring-1 ${seen.state === "error" ? "text-[#ff9a8a] ring-[#ff9a8a]/40" : "text-cream ring-line"}`} role="status" data-seen={seen.state}>
@@ -1063,7 +1028,6 @@ export function Cofanetti({
                 mode="cofanetto"
                 country={set.country}
                 year={set.year}
-                onPhoto={(image) => void seeInCard(set.id, image)}
                 onCoin={(id) => {
                   if (set.contents.some((raw) => contentId(raw).id === id)) return;
                   const coin = byId[id];

@@ -14,6 +14,7 @@ import { backupSummary, exportBackup, parseBackup } from "@/lib/backup";
 import { FACTS, formatIssued, MINT_CITY } from "@/data/facts";
 import { formatMintage, RARITY_NAME, rarityDetail, rarityOf } from "@/data/rarity";
 import { Flag } from "@/components/flags";
+import { HomeHero } from "@/components/home-hero";
 import { MappaEuro } from "@/components/mappa-euro";
 import { OrdinaryBoard } from "@/components/ordinarie-board";
 import { Cofanetti } from "@/components/cofanetti";
@@ -561,6 +562,23 @@ export function AlbumApp() {
 							>
 								Aggiornamento prezzi interrotto: ne restano {priceJob.ids.length}. Tocca per riprendere.
 							</button>
+						) : null}
+						{view === "album" && scope === "commemorative" && !q && year === "tutti" && country === "tutti" && bucket === "tutte" && !focus ? (
+							<HomeHero
+								entries={entries}
+								holdings={holdings}
+								low={totals.low}
+								high={totals.high}
+								onOpen={setOpenId}
+								onYear={(next) => showAlbum({ year: Number(next) })}
+								onCountry={(next) => showAlbum({ country: next })}
+								onMap={() => {
+									setExploreTab("mappa");
+									go("esplora");
+								}}
+								onExplore={() => go("esplora")}
+								onValue={() => go("valore")}
+							/>
 						) : null}
 						{view === "scambi" ? (
 							<Trades entries={entries} />

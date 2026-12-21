@@ -42,4 +42,4 @@ node --experimental-strip-types --test src/lib/*.test.ts
 
 ## Versione
 
-32, del 21 dicembre 2026.
+33, del 21 dicembre 2026.

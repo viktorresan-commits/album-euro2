@@ -140,3 +140,34 @@ export function maShopsForCoin(rows: MaRow[], want: { code: string; year: number
   }
   return out;
 }
+
+/** Pagina di ricerca di MA-Shops per la serie divisionale (o la fondo specchio) di quel paese e anno. */
+export function maShopsSetUrl(code: string, year: number, kind: "divisionale" | "proof"): string | null {
+  const names = COUNTRY_DE[code.trim().toLowerCase()];
+  if (!names || !Number.isInteger(year) || year < 1999 || year > 2100) return null;
+  const words = kind === "proof" ? `KMS ${names[0]} ${year} PP` : `KMS ${names[0]} ${year}`;
+  return `https://www.ma-shops.de/shops/search.php?searchstr=${encodeURIComponent(words).replace(/%20/g, "+")}`;
+}
+
+const IS_SET = /\bkms\b|kursm|kurssatz|euro\s?satz|coin\s?set|m[uü]nzsatz/i;
+const IS_PROOF = /\bpp\b|proof|polierte|spiegelglanz/i;
+
+/** Tiene le serie di quel paese e anno: fondo specchio solo se cercavi quella, e viceversa. */
+export function maShopsForSet(rows: MaRow[], want: { code: string; year: number; kind: "divisionale" | "proof" }): Listing[] {
+  const names = (COUNTRY_DE[want.code.trim().toLowerCase()] ?? []).map((name) => name.toLowerCase());
+  if (names.length === 0) return [];
+  const out: Listing[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const low = row.title.toLowerCase();
+    if (!IS_SET.test(row.title) || !hasYear(row.title, want.year)) continue;
+    if (!names.some((name) => low.includes(name))) continue;
+    if (IS_PROOF.test(row.title) !== (want.kind === "proof")) continue;
+    if (/konvolut|sammlung|\blot\b|wahlweise|auswahl|leer|ohne m[uü]nzen/i.test(row.title)) continue;
+    if (seen.has(row.url)) continue;
+    seen.add(row.url);
+    out.push({ site: "MA-Shops", title: row.title, price: row.price, url: row.url, sold: false, verified: true });
+    if (out.length >= 8) break;
+  }
+  return out;
+}
