@@ -292,6 +292,89 @@ function raster(img: CanvasImageSource, width: number, height: number, maxEdge: 
   return { data: ctx.getImageData(0, 0, w, h).data, width: w, height: h };
 }
 
+/**
+ * Quante monete si vedono in una foto: serve a capire che è un foglio d'album e non una moneta sola.
+ * Conta le macchie tonde più chiare dello sfondo e non troppo colorate (le bandierine sono sature e rettangolari).
+ * È una stima: su un foglio da venti può dire 18 o 21, quindi chi la usa propone e non decide.
+ */
+export function countCoinBlobs(data: Uint8ClampedArray, width: number, height: number): number {
+  const total = width * height;
+  if (total === 0) return 0;
+  const lum = new Uint8Array(total);
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < total; i += 1) {
+    const value = Math.round((data[i * 4] * 3 + data[i * 4 + 1] * 6 + data[i * 4 + 2]) / 10);
+    lum[i] = value;
+    hist[value] += 1;
+  }
+  let acc = 0;
+  let median = 0;
+  for (let value = 0; value < 256; value += 1) {
+    acc += hist[value];
+    if (acc >= total / 2) {
+      median = value;
+      break;
+    }
+  }
+  const mask = new Uint8Array(total);
+  for (let i = 0; i < total; i += 1) {
+    const red = data[i * 4];
+    const green = data[i * 4 + 1];
+    const blue = data[i * 4 + 2];
+    const sat = Math.max(red, green, blue) - Math.min(red, green, blue);
+    if (lum[i] > median + 28 && red >= blue - 6 && sat < 110) mask[i] = 1;
+  }
+  const widths: number[] = [];
+  const stack: number[] = [];
+  for (let start = 0; start < total; start += 1) {
+    if (mask[start] !== 1) continue;
+    mask[start] = 2;
+    stack.push(start);
+    let count = 0;
+    let x0 = width;
+    let x1 = 0;
+    let y0 = height;
+    let y1 = 0;
+    while (stack.length > 0) {
+      const at = stack.pop() as number;
+      const x = at % width;
+      const y = (at - x) / width;
+      count += 1;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (x > 0 && mask[at - 1] === 1) { mask[at - 1] = 2; stack.push(at - 1); }
+      if (x < width - 1 && mask[at + 1] === 1) { mask[at + 1] = 2; stack.push(at + 1); }
+      if (y > 0 && mask[at - width] === 1) { mask[at - width] = 2; stack.push(at - width); }
+      if (y < height - 1 && mask[at + width] === 1) { mask[at + width] = 2; stack.push(at + width); }
+    }
+    const w = x1 - x0 + 1;
+    const h = y1 - y0 + 1;
+    const fill = count / (w * h);
+    if (count >= 12 && w / h >= 0.7 && w / h <= 1.4 && fill >= 0.5 && fill <= 0.95) widths.push(w);
+  }
+  if (widths.length === 0) return 0;
+  const typical = [...widths].sort((a, b) => a - b)[Math.floor(widths.length / 2)];
+  return widths.filter((w) => w >= 0.6 * typical && w <= 1.6 * typical).length;
+}
+
+/** I fogli possibili, dal più vicino al numero contato. Sotto le otto monete non è un foglio. */
+export function nearestSheets<T extends { coins: number }>(count: number, sheets: readonly T[]): T[] {
+  if (count < 8) return [];
+  return [...sheets].sort((a, b) => Math.abs(a.coins - count) - Math.abs(b.coins - count));
+}
+
+export async function countCoinsInPhoto(dataUrl: string): Promise<number> {
+  const img = await loadImage(dataUrl);
+  // Il conteggio cambia di una o due monete con la grandezza: prendo quello di mezzo su tre grandezze.
+  const counts = [160, 200, 240].map((edge) => {
+    const small = raster(img, img.naturalWidth || img.width, img.naturalHeight || img.height, edge);
+    return countCoinBlobs(small.data, small.width, small.height);
+  });
+  return counts.sort((a, b) => a - b)[1];
+}
+
 export type PhotoQuery = {
   country?: string;
   year?: number | null;

@@ -3,10 +3,20 @@ import { COINS } from "@/data/coins";
 import { MINTAGE } from "@/data/mintages";
 import { catalogValue, formatEUR, marketQuote } from "@/data/values";
 import { compressFile, dropShot, loadShot, readableCopy, saveShot, type Shot } from "@/lib/photos";
-import { matchPhoto, narrowCoins, type CircleMatch } from "@/lib/recognize";
+import { countCoinsInPhoto, matchPhoto, narrowCoins, nearestSheets, type CircleMatch } from "@/lib/recognize";
+import { commonIssueContents } from "@/lib/set-match";
 
 const TITLES = new Map(COINS.map((coin) => [coin.id, `${coin.country} ${coin.year} — ${coin.title}`]));
 const LABEL = COINS.map((coin) => ({ id: coin.id, country: coin.country, year: coin.year, title: coin.title }));
+
+/** I fogli delle emissioni comuni: anno, titolo e quante tasche hanno (la Germania ne occupa cinque). */
+const SHEETS = [...new Set(COINS.filter((coin) => coin.series === "comune").map((coin) => coin.year))]
+  .sort((a, b) => a - b)
+  .map((year) => ({
+    year,
+    title: COINS.find((coin) => coin.year === year && coin.series === "comune")?.title ?? "",
+    coins: commonIssueContents(COINS, year).length,
+  }));
 
 type Manual = { cx: number; cy: number; r: number };
 
@@ -19,6 +29,8 @@ type Props = {
   onCoin?: (id: string) => void;
   /** Cofanetti: la foto va al riconoscimento automatico. Se c'è, il cerchio della moneta si cerca solo con «Ritaglia». */
   onPhoto?: (dataUrl: string) => void;
+  /** Cofanetti: la foto è un foglio intero di un'emissione comune e l'utente ha scelto quale. */
+  onSheet?: (year: number, title: string, coins: number) => void;
 };
 
 function worthLabel(id: string): string {
@@ -58,13 +70,15 @@ function Choices({ ids, onPick }: { ids: { id: string }[]; onPick: (id: string) 
   );
 }
 
-export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhoto }: Props) {
+export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhoto, onSheet }: Props) {
   const [shot, setShot] = useState<Shot | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<CircleMatch | null>(null);
   const [failed, setFailed] = useState(false);
+  const [sheet, setSheet] = useState<number | null>(null);
+  const [sheetDone, setSheetDone] = useState("");
   const [cropping, setCropping] = useState(false);
   const [manual, setManual] = useState<Manual>({ cx: 0.5, cy: 0.62, r: 0.16 });
   const camera = useRef<HTMLInputElement>(null);
@@ -103,6 +117,8 @@ export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhot
     setError("");
     setFailed(false);
     setResult(null);
+    setSheet(null);
+    setSheetDone("");
     try {
       let dataUrl = shot?.dataUrl ?? "";
       if (file) {
@@ -119,6 +135,14 @@ export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhot
         }
       }
       if (!dataUrl) return;
+      if (onSheet && !crop) {
+        const many = await countCoinsInPhoto(dataUrl).catch(() => 0);
+        if (mine !== token.current) return;
+        if (many >= 8) {
+          setSheet(many);
+          return;
+        }
+      }
       const found = await Promise.race([
         matchPhoto(dataUrl, LABEL, {
           country: mode === "cofanetto" && country?.trim() ? country : undefined,
@@ -165,7 +189,9 @@ export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhot
           ? "La foto resta su questo dispositivo. L'app non certifica un errore di conio."
           : onPhoto
             ? "Fotografa il fronte, con le scritte leggibili. Riconosco la confezione e cerco i prezzi da solo. Per riconoscerla la foto viene inviata al servizio online."
-            : "Cerco il cerchio della moneta e ti mostro i candidati. La scelta è tua: non ne aggiungo una da solo."}
+            : mode === "cofanetto"
+              ? "Una moneta sola: cerco il cerchio e ti mostro i candidati. Un foglio intero di una serie comune: conto le monete e ti chiedo quale serie è."
+              : "Cerco il cerchio della moneta e ti mostro i candidati. La scelta è tua: non ne aggiungo una da solo."}
       </p>
       {shot && !cropping ? <img src={shot.dataUrl} alt="Foto tua" className="mt-2 h-28 w-full rounded-xl object-contain bg-ink" /> : null}
       {shot && cropping ? (
@@ -224,6 +250,32 @@ export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhot
       {error ? <p className="mt-2 text-sm text-[#ff9a8a]">{error}</p> : null}
       {busy && !onPhoto ? <p className="mt-2 text-sm text-cream">Cerco il cerchio della moneta, su questo telefono.</p> : null}
       {result && !result.circle && !result.timedOut ? <p className="mt-2 text-sm text-cream">Non vedo il cerchio della moneta.</p> : null}
+      {sheet != null && onSheet && !sheetDone ? (
+        <div className="mt-2" data-sheet={sheet}>
+          <p className="text-sm text-cream">
+            Vedo circa {sheet} monete: è un foglio intero, non una moneta sola. Quale serie è? Le metto tutte nel cofanetto.
+          </p>
+          <ul className="mt-2 grid gap-2">
+            {nearestSheets(sheet, SHEETS).map((row) => (
+              <li key={row.year}>
+                <button
+                  type="button"
+                  className="min-h-11 w-full rounded-2xl px-3 py-2 text-left text-sm text-cream ring-1 ring-line"
+                  onClick={() => {
+                    onSheet(row.year, row.title, row.coins);
+                    setSheetDone(`Ho messo le ${row.coins} monete della serie ${row.year}. Controlla l'elenco: togli quelle che non hai.`);
+                  }}
+                >
+                  {row.year} — {row.title}
+                  <span className="block text-xs text-muted">{row.coins} monete</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-muted">Il conteggio può sbagliare di due o tre monete e non leggo le monete una per una: la serie la scegli tu. Per una moneta sola usa Ritaglia.</p>
+        </div>
+      ) : null}
+      {sheetDone ? <p className="mt-2 text-sm text-cream" role="status">{sheetDone}</p> : null}
       {showPick ? <p className="mt-2 text-sm text-cream">Non l'ho riconosciuta: scegli tu</p> : null}
       {picked.length > 0 && onCoin ? (
         <div className="mt-2">
@@ -249,6 +301,8 @@ export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhot
             token.current += 1;
             setShot(null);
             setResult(null);
+            setSheet(null);
+            setSheetDone("");
             setFailed(false);
             setBusy(false);
             setCropping(false);

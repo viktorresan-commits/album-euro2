@@ -216,6 +216,10 @@ function sameSlot(raw: string, id: string, mint: string | null): boolean {
   return slot.id === id && slot.mint === mint;
 }
 
+function sheetGuess(year: number, title: string, coins: number): SetGuess {
+  return { kind: "serie", country: "", year, title: `Serie comune ${year} — ${title}`, pieces: coins, twoEuro: "", extras: "", common: true, confidence: "media" };
+}
+
 function hasSlot(contents: string[], id: string, mint: string | null): boolean {
   return contents.some((raw) => sameSlot(raw, id, mint));
 }
@@ -522,6 +526,7 @@ export function Cofanetti({
             country={draft.country}
             year={draft.year}
             onCoin={addFromPhoto}
+            onSheet={(year, title, coins) => setDraft((prev) => withGuess(prev, sheetGuess(year, title, coins), entries))}
           />
           {seen ? (
             <p className={`mt-2 rounded-2xl p-3 text-sm ring-1 ${seen.state === "error" ? "text-[#ff9a8a] ring-[#ff9a8a]/40" : "text-cream ring-line"}`} role="status" data-seen={seen.state}>
@@ -1039,6 +1044,10 @@ export function Cofanetti({
                     year: coin?.year ?? rest.year,
                     title: rest.title.trim() || (coin ? `${coin.country} ${coin.year} — ${coin.title}` : rest.title),
                   });
+                }}
+                onSheet={(year, title, coins) => {
+                  const { id: setId, ...rest } = set;
+                  onUpdate(setId, withGuess({ ...rest, freePieces: rest.freePieces ?? [] }, sheetGuess(year, title, coins), entries));
                 }}
               />
               {cardSeen && cardSeen.id === set.id ? (

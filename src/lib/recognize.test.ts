@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { COINS } from "../data/coins.ts";
-import { findCoinCircle, narrowCoins, pickTop, printDistance, printFromRGBA, rankLabel } from "./recognize.ts";
+import { countCoinBlobs, findCoinCircle, narrowCoins, nearestSheets, pickTop, printDistance, printFromRGBA, rankLabel } from "./recognize.ts";
 
 function solid(width: number, height: number, rgb: [number, number, number]): Uint8ClampedArray {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -99,4 +99,44 @@ test("i tre candidati restano anche se la somiglianza è bassa", () => {
     3,
   );
   assert.deepEqual(top.map((row) => row.id), ["b", "d", "a"]);
+});
+
+function sheetImage(cols: number, rows: number): { data: Uint8ClampedArray; width: number; height: number } {
+  const width = 160;
+  const height = 180;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i += 1) data.set([40, 70, 140, 255], i * 4);
+  const dx = width / cols;
+  const dy = height / rows;
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const cx = dx * (c + 0.5);
+      const cy = dy * (r + 0.65);
+      // bandierina satura sopra la tasca: non deve contare
+      for (let y = Math.round(cy - 18); y < cy - 12; y += 1) for (let x = Math.round(cx - 6); x < cx + 6; x += 1) data.set([230, 30, 30, 255], (y * width + x) * 4);
+      for (let y = Math.round(cy - 8); y <= cy + 8; y += 1) {
+        for (let x = Math.round(cx - 8); x <= cx + 8; x += 1) {
+          if ((x - cx) ** 2 + (y - cy) ** 2 <= 49) data.set([190, 170, 110, 255], (y * width + x) * 4);
+        }
+      }
+    }
+  }
+  return { data, width, height };
+}
+
+test("countCoinBlobs conta le monete di un foglio e ignora le bandierine", () => {
+  const page = sheetImage(5, 4);
+  assert.equal(countCoinBlobs(page.data, page.width, page.height), 20);
+});
+
+test("countCoinBlobs: una moneta sola non è un foglio", () => {
+  const page = sheetImage(1, 1);
+  assert.equal(countCoinBlobs(page.data, page.width, page.height), 1);
+  assert.deepEqual(nearestSheets(1, [{ coins: 20 }]), []);
+});
+
+test("nearestSheets mette prima il foglio più vicino al conteggio", () => {
+  const sheets = [{ year: 2007, coins: 17 }, { year: 2009, coins: 20 }, { year: 2015, coins: 23 }];
+  assert.equal(nearestSheets(19, sheets)[0].year, 2009);
+  assert.equal(nearestSheets(24, sheets)[0].year, 2015);
 });
