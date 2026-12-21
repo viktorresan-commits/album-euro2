@@ -120,6 +120,8 @@ export const identifyPhoto = createServerFn({ method: "POST" })
       });
       if (!res.ok) {
         const body = (await res.text().catch(() => "")).slice(0, 300);
+        // Nei registri di Vercel resta il motivo esatto del rifiuto: serve a capire se manca il credito o altro.
+        console.warn("[riconoscimento]", res.status, body);
         if (res.status === 402 || /credit|insufficient|payment|quota|billing/i.test(body)) {
           return { ok: false, reason: "credito", error: "Il credito AI Gateway dell'account Vercel è finito o non è attivo." };
         }
