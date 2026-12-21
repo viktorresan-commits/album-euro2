@@ -199,7 +199,7 @@ function asSet(draft: SetDraft, id: string): CoinSet {
 
 function blankPiece(): FreePiece {
   return {
-    id: `pz-${Date.now().toString(36)}`,
+    id: `pz-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     description: "",
     face: null,
     metal: "altro",
@@ -285,7 +285,7 @@ function SetsSummary({ sets, byId, metal }: { sets: CoinSet[]; byId: Record<stri
       total += added;
       priced += 1;
     }
-    coins += set.contents.length * Math.max(1, set.qty ?? 1);
+    coins += (set.contents.length + (set.freePieces ?? []).reduce((sum, piece) => sum + Math.max(1, piece.qty), 0)) * Math.max(1, set.qty ?? 1);
   }
   return (
     <dl className="set-summary mt-3 grid grid-cols-3 gap-2 rounded-3xl p-3 text-center">
@@ -295,7 +295,7 @@ function SetsSummary({ sets, byId, metal }: { sets: CoinSet[]; byId: Record<stri
       </div>
       <div>
         <dd className="font-display text-2xl tabular-nums text-cream">{coins}</dd>
-        <dt className="text-xs text-muted">monete dentro</dt>
+        <dt className="text-xs text-muted">pezzi dentro</dt>
       </div>
       <div>
         <dd className="font-display text-2xl tabular-nums text-gold">{priced > 0 ? formatEUR(total) : "—"}</dd>
@@ -562,6 +562,13 @@ export function Cofanetti({
             year={draft.year}
             onCoin={addFromPhoto}
             onSheet={(year, title, coins) => setDraft((prev) => withGuess(prev, sheetGuess(year, title, coins), entries))}
+            onThumbs={(thumbs) =>
+              setDraft((prev) => ({
+                ...prev,
+                kind: prev.contents.length === 0 && (prev.freePieces ?? []).length === 0 && prev.kind === "divisionale" ? "altro" : prev.kind,
+                freePieces: [...(prev.freePieces ?? []), ...thumbs.map((thumb) => ({ ...blankPiece(), thumb }))],
+              }))
+            }
           />
           {seen ? (
             <p className={`mt-2 rounded-2xl p-3 text-sm ring-1 ${seen.state === "error" ? "text-[#ff9a8a] ring-[#ff9a8a]/40" : "text-cream ring-line"}`} role="status" data-seen={seen.state}>
@@ -843,6 +850,7 @@ export function Cofanetti({
                 const worth = freePieceValue(piece, metal);
                 return (
                   <li key={piece.id} className="mt-3 rounded-3xl bg-raised p-3 ring-1 ring-line">
+                    {piece.thumb ? <img src={piece.thumb} alt="" className="set-coin mb-3 size-16 rounded-full object-cover" /> : null}
                     <label className="block text-sm font-medium" htmlFor={`cf-pz-desc-${piece.id}`}>
                       Descrizione
                       <input
@@ -1038,28 +1046,24 @@ export function Cofanetti({
                 </div>
                 <h3 className="mt-2.5 line-clamp-2 font-display text-[19px] leading-snug">{set.title}</h3>
                 <div className="mt-3 flex items-end justify-between gap-3">
-                  {set.contents.length > 0 ? (
-                    <div className="flex min-w-0 items-center">
-                      {set.contents.slice(0, 5).map((raw, index) => {
-                        const id = contentId(raw).id;
-                        return (
-                          <img
-                            key={raw}
-                            src={`/coins/sm/${id}.webp`}
-                            alt=""
-                            loading="lazy"
-                            className={"set-coin size-11 shrink-0 rounded-full bg-cream object-cover" + (index > 0 ? " -ml-3.5" : "")}
-                            style={{ zIndex: 5 - index }}
-                          />
-                        );
-                      })}
-                      <span className="ml-2.5 text-[13px] whitespace-nowrap text-muted tabular-nums">
-                        {set.contents.length} monet{set.contents.length === 1 ? "a" : "e"}
-                      </span>
-                    </div>
-                  ) : (
-                    <span className="text-[13px] text-muted-2">Nessuna moneta collegata</span>
-                  )}
+                  {(() => {
+                    const faces = [
+                      ...set.contents.map((raw) => ({ key: raw, src: `/coins/sm/${contentId(raw).id}.webp` })),
+                      ...pieces.filter((piece) => piece.thumb).map((piece) => ({ key: piece.id, src: piece.thumb as string })),
+                    ];
+                    const count = set.contents.length + pieces.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0);
+                    if (count === 0) return <span className="text-[13px] text-muted-2">Nessuna moneta collegata</span>;
+                    return (
+                      <div className="flex min-w-0 items-center">
+                        {faces.slice(0, 5).map((face, index) => (
+                          <img key={face.key} src={face.src} alt="" loading="lazy" className={"set-coin size-11 shrink-0 rounded-full bg-cream object-cover" + (index > 0 ? " -ml-3.5" : "")} style={{ zIndex: 5 - index }} />
+                        ))}
+                        <span className={"text-[13px] whitespace-nowrap text-muted tabular-nums" + (faces.length > 0 ? " ml-2.5" : "")}>
+                          {count} {count === 1 ? "pezzo" : "pezzi"}
+                        </span>
+                      </div>
+                    );
+                  })()}
                   <SetFigures set={{ ...set, freePieces: pieces }} byId={byId} metal={metal} />
                 </div>
               </button>
@@ -1081,6 +1085,10 @@ export function Cofanetti({
                     year: coin?.year ?? rest.year,
                     title: rest.title.trim() || (coin ? `${coin.country} ${coin.year} — ${coin.title}` : rest.title),
                   });
+                }}
+                onThumbs={(thumbs) => {
+                  const { id: setId, ...rest } = set;
+                  onUpdate(setId, { ...rest, freePieces: [...(rest.freePieces ?? []), ...thumbs.map((thumb) => ({ ...blankPiece(), thumb }))] });
                 }}
                 onSheet={(year, title, coins) => {
                   const { id: setId, ...rest } = set;
@@ -1148,9 +1156,10 @@ export function Cofanetti({
                     const worth = freePieceValue(piece, metal);
                     return (
                       <li key={piece.id} className="mt-1">
-                        <span className="flex justify-between gap-3">
-                          <span className="min-w-0 truncate">
-                            {piece.description || "Pezzo senza descrizione"}
+                        <span className="flex items-center justify-between gap-3">
+                          <span className="flex min-w-0 items-center gap-2">
+                            {piece.thumb ? <img src={piece.thumb} alt="" className="size-9 shrink-0 rounded-full object-cover ring-1 ring-line" /> : null}
+                            <span className="min-w-0 truncate">{piece.description || "Pezzo senza descrizione"}</span>
                           </span>
                           <span className="shrink-0 tabular-nums text-muted">
                             {worth == null ? "non calcolabile" : formatEUR(worth)}

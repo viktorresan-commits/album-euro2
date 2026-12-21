@@ -102,10 +102,10 @@ export function HomeHero({
             <p className="mt-1 text-sm text-muted">
               <span className="tabular-nums text-cream">{data.owned}</span> di <span className="tabular-nums">{data.total}</span> commemorative
             </p>
-            <button type="button" className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl bg-ink/50 px-3 text-left ring-1 ring-line" onClick={onValue}>
+            <button type="button" className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl bg-ink/50 px-3 py-1.5 text-left ring-1 ring-line" onClick={onValue}>
               <span className="min-w-0">
                 <span className="block text-[11px] tracking-[0.14em] text-muted uppercase">Valore</span>
-                <span className="block truncate text-[15px] font-medium text-gold tabular-nums">{worth}</span>
+                <span className="block text-[14px] leading-snug font-medium text-gold tabular-nums">{worth}</span>
               </span>
               <TrendingUp className="size-4 shrink-0 text-gold" aria-hidden="true" />
             </button>
@@ -160,7 +160,7 @@ export function HomeHero({
       {data.recent.length > 0 ? (
         <div className="mt-3">
           <h3 className="text-[11px] tracking-[0.16em] text-gold uppercase">Ultime aggiunte</h3>
-          <ul className="home-strip -mx-4 mt-2 flex gap-3 overflow-x-auto px-4 pb-1">
+          <ul className="home-strip -mx-4 mt-1 flex gap-3 overflow-x-auto px-4 pt-2.5 pb-2">
             {data.recent.map((coin) => (
               <li key={coin.id} className="w-[72px] shrink-0">
                 <button type="button" className="block w-full text-center" onClick={() => onOpen(coin.id)} aria-label={`Apri ${coin.title}`}>

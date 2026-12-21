@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { COINS } from "../data/coins.ts";
-import { countCoinBlobs, findCoinCircle, narrowCoins, nearestSheets, pickTop, printDistance, printFromRGBA, rankLabel } from "./recognize.ts";
+import { countCoinBlobs, findCircles, findCoinCircle, narrowCoins, nearestSheets, pickTop, printDistance, printFromRGBA, rankLabel } from "./recognize.ts";
 
 function solid(width: number, height: number, rgb: [number, number, number]): Uint8ClampedArray {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -139,4 +139,34 @@ test("nearestSheets mette prima il foglio più vicino al conteggio", () => {
   const sheets = [{ year: 2007, coins: 17 }, { year: 2009, coins: 20 }, { year: 2015, coins: 23 }];
   assert.equal(nearestSheets(19, sheets)[0].year, 2009);
   assert.equal(nearestSheets(24, sheets)[0].year, 2015);
+});
+
+function discImage(width: number, height: number, discs: [number, number, number][], bg: [number, number, number], fg: [number, number, number]) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const inside = discs.some(([cx, cy, r]) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r);
+      data.set([...(inside ? fg : bg), 255], (y * width + x) * 4);
+    }
+  }
+  return data;
+}
+
+test("findCircles trova una moneta chiara su fondo chiaro e una scura su fondo scuro", () => {
+  const pale = findCircles(discImage(160, 240, [[80, 130, 48]], [235, 235, 230], [170, 172, 176]), 160, 240);
+  assert.equal(pale.length, 1);
+  assert.ok(Math.abs(pale[0].cx - 80) <= 3 && Math.abs(pale[0].cy - 130) <= 3 && Math.abs(pale[0].r - 48) <= 3);
+  const dark = findCircles(discImage(160, 240, [[70, 100, 40]], [20, 30, 80], [150, 120, 50]), 160, 240);
+  assert.equal(dark.length, 1);
+});
+
+test("findCircles: un foglio dà un cerchio per moneta, senza doppioni", () => {
+  const discs: [number, number, number][] = [];
+  for (let row = 0; row < 3; row += 1) for (let col = 0; col < 3; col += 1) discs.push([30 + col * 50, 40 + row * 60, 20]);
+  const found = findCircles(discImage(160, 200, discs, [225, 225, 220], [120, 122, 128]), 160, 200);
+  assert.equal(found.length, 9);
+});
+
+test("findCircles: nessun tondo, nessun risultato", () => {
+  assert.equal(findCircles(discImage(120, 120, [], [200, 200, 200], [0, 0, 0]), 120, 120).length, 0);
 });

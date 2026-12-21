@@ -3,7 +3,7 @@ import { COINS } from "@/data/coins";
 import { MINTAGE } from "@/data/mintages";
 import { catalogValue, formatEUR, marketQuote } from "@/data/values";
 import { compressFile, dropShot, loadShot, readableCopy, saveShot, type Shot } from "@/lib/photos";
-import { countCoinsInPhoto, matchPhoto, narrowCoins, nearestSheets, type CircleMatch } from "@/lib/recognize";
+import { countCoinsInPhoto, cropCoins, matchPhoto, narrowCoins, nearestSheets, type CircleMatch } from "@/lib/recognize";
 import { commonIssueContents } from "@/lib/set-match";
 
 const TITLES = new Map(COINS.map((coin) => [coin.id, `${coin.country} ${coin.year} — ${coin.title}`]));
@@ -31,6 +31,8 @@ type Props = {
   onPhoto?: (dataUrl: string) => void;
   /** Cofanetti: la foto è un foglio intero di un'emissione comune e l'utente ha scelto quale. */
   onSheet?: (year: number, title: string, coins: number) => void;
+  /** Cofanetti: miniature ritagliate dalla foto, per i pezzi che il catalogo non ha. */
+  onThumbs?: (thumbs: string[]) => void;
 };
 
 function worthLabel(id: string): string {
@@ -70,7 +72,7 @@ function Choices({ ids, onPick }: { ids: { id: string }[]; onPick: (id: string) 
   );
 }
 
-export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhoto, onSheet }: Props) {
+export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhoto, onSheet, onThumbs }: Props) {
   const [shot, setShot] = useState<Shot | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -79,6 +81,21 @@ export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhot
   const [failed, setFailed] = useState(false);
   const [sheet, setSheet] = useState<number | null>(null);
   const [sheetDone, setSheetDone] = useState("");
+  const [thumbs, setThumbs] = useState<{ src: string; on: boolean }[] | null>(null);
+  const [thumbNote, setThumbNote] = useState("");
+
+  async function findThumbs(crop: Manual | null) {
+    if (!shot) return;
+    setThumbNote("");
+    try {
+      const found = await cropCoins(shot.dataUrl, crop);
+      setThumbs(found.map((src) => ({ src, on: true })));
+      if (found.length === 0) setThumbNote("Non trovo tondi in questa foto. Tocca Ritaglia, metti il cerchio sulla moneta e poi «Miniatura da qui».");
+      if (crop) setCropping(false);
+    } catch {
+      setThumbNote("Non riesco a leggere la foto su questo dispositivo.");
+    }
+  }
   const [cropping, setCropping] = useState(false);
   const [manual, setManual] = useState<Manual>({ cx: 0.5, cy: 0.62, r: 0.16 });
   const camera = useRef<HTMLInputElement>(null);
@@ -119,6 +136,8 @@ export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhot
     setResult(null);
     setSheet(null);
     setSheetDone("");
+    setThumbs(null);
+    setThumbNote("");
     try {
       let dataUrl = shot?.dataUrl ?? "";
       if (file) {
@@ -209,6 +228,11 @@ export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhot
               }}
             />
           </button>
+          {onThumbs ? (
+            <button type="button" className="mt-2 min-h-11 w-full rounded-full text-sm text-gold ring-1 ring-gold/50" disabled={busy} onClick={() => void findThumbs(manual)}>
+              Miniatura da qui, per un pezzo fuori catalogo
+            </button>
+          ) : null}
           <div className="mt-2 grid grid-cols-3 gap-2">
             <button type="button" className="min-h-11 rounded-full text-sm ring-1 ring-line" onClick={() => setManual((prev) => ({ ...prev, r: Math.max(0.08, prev.r - 0.03) }))}>
               Più stretto
@@ -277,6 +301,50 @@ export function PhotoMatch({ slot, mode, expectId, country, year, onCoin, onPhot
       ) : null}
       {sheetDone ? <p className="mt-2 text-sm text-cream" role="status">{sheetDone}</p> : null}
       {showPick ? <p className="mt-2 text-sm text-cream">Non l'ho riconosciuta: scegli tu</p> : null}
+      {shot && onThumbs && !cropping ? (
+        <div className="mt-3 rounded-2xl bg-ink/40 p-3 ring-1 ring-line" data-thumbs={thumbs ? thumbs.length : "idle"}>
+          <p className="text-sm text-cream">Medaglie, lire, argento: quello che il catalogo non ha</p>
+          <p className="mt-1 text-xs text-muted">Ritaglio le monete dalla foto e le metto nel cofanetto come pezzi liberi, con la miniatura. Che moneta è lo scrivi tu: non la riconosco.</p>
+          {thumbs && thumbs.length > 0 ? (
+            <>
+              <ul className="mt-2 grid grid-cols-4 gap-2">
+                {thumbs.map((thumb, index) => (
+                  <li key={index}>
+                    <button
+                      type="button"
+                      aria-pressed={thumb.on}
+                      aria-label={`Miniatura ${index + 1}, ${thumb.on ? "scelta" : "scartata"}`}
+                      className={"relative block w-full rounded-full " + (thumb.on ? "ring-2 ring-gold" : "opacity-35 ring-1 ring-line")}
+                      onClick={() => setThumbs((prev) => (prev ? prev.map((row, at) => (at === index ? { ...row, on: !row.on } : row)) : prev))}
+                    >
+                      <img src={thumb.src} alt="" className="aspect-square w-full rounded-full object-cover" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-muted">Tocca una miniatura per scartarla.</p>
+              <button
+                type="button"
+                className="mt-2 min-h-11 w-full rounded-full bg-gold text-sm font-medium text-ink disabled:opacity-40"
+                disabled={!thumbs.some((row) => row.on)}
+                onClick={() => {
+                  const chosen = thumbs.filter((row) => row.on).map((row) => row.src);
+                  onThumbs(chosen);
+                  setThumbs(null);
+                  setThumbNote(chosen.length === 1 ? "Aggiunto un pezzo libero con la miniatura: scrivi sotto che cos'è." : `Aggiunti ${chosen.length} pezzi liberi con la miniatura: scrivi sotto che cosa sono.`);
+                }}
+              >
+                Aggiungi {thumbs.filter((row) => row.on).length} {thumbs.filter((row) => row.on).length === 1 ? "pezzo" : "pezzi"} al cofanetto
+              </button>
+            </>
+          ) : (
+            <button type="button" className="mt-2 min-h-11 w-full rounded-full text-sm text-gold ring-1 ring-gold/50" disabled={busy} onClick={() => void findThumbs(null)}>
+              Trova le monete nella foto
+            </button>
+          )}
+          {thumbNote ? <p className="mt-2 text-sm text-cream" role="status">{thumbNote}</p> : null}
+        </div>
+      ) : null}
       {picked.length > 0 && onCoin ? (
         <div className="mt-2">
           <p className="text-sm text-cream">Ho ritagliato la moneta. Scegli tu: il numero entra nel cofanetto.</p>

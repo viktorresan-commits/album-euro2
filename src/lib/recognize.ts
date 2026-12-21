@@ -359,6 +359,90 @@ export function countCoinBlobs(data: Uint8ClampedArray, width: number, height: n
   return widths.filter((w) => w >= 0.6 * typical && w <= 1.6 * typical).length;
 }
 
+export type FoundCircle = Circle & { score: number };
+
+/**
+ * Cerca i tondi in una foto qualsiasi: monete d'argento, medaglie, lire, capsule. Non guarda il colore ma il bordo:
+ * un cerchio vale quanto il contrasto che trova lungo tutta la sua circonferenza, in direzione del raggio.
+ * Restituisce i migliori, senza sovrapposizioni. È una proposta: la scelta resta a chi guarda.
+ */
+export function findCircles(data: Uint8ClampedArray, width: number, height: number, max = 24): FoundCircle[] {
+  const total = width * height;
+  const gray = new Float32Array(total);
+  for (let i = 0; i < total; i += 1) gray[i] = lum(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
+  // Una passata di sfocatura: il disegno della moneta non deve contare più del suo bordo.
+  const soft = new Float32Array(total);
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const i = y * width + x;
+      soft[i] = (gray[i] * 4 + (gray[i - 1] + gray[i + 1] + gray[i - width] + gray[i + width]) * 2 + gray[i - width - 1] + gray[i - width + 1] + gray[i + width - 1] + gray[i + width + 1]) / 16;
+    }
+  }
+  const gx = new Float32Array(total);
+  const gy = new Float32Array(total);
+  for (let y = 2; y < height - 2; y += 1) {
+    for (let x = 2; x < width - 2; x += 1) {
+      const i = y * width + x;
+      let dx = (soft[i + 1] - soft[i - 1]) / 2;
+      let dy = (soft[i + width] - soft[i - width]) / 2;
+      const mag = Math.hypot(dx, dy);
+      if (mag > 24) {
+        dx = (dx / mag) * 24;
+        dy = (dy / mag) * 24;
+      }
+      gx[i] = dx;
+      gy[i] = dy;
+    }
+  }
+  const side = Math.min(width, height);
+  const minR = Math.max(8, Math.round(side * 0.085));
+  const maxR = Math.round(side * 0.49);
+  const steps = 36;
+  const cos = new Float32Array(steps);
+  const sin = new Float32Array(steps);
+  for (let k = 0; k < steps; k += 1) {
+    cos[k] = Math.cos((Math.PI * 2 * k) / steps);
+    sin[k] = Math.sin((Math.PI * 2 * k) / steps);
+  }
+  const hits: FoundCircle[] = [];
+  for (let r = minR; r <= maxR; r += 2) {
+    for (let cy = Math.max(r * 0.75, 4); cy < height - Math.max(r * 0.75, 4); cy += 2) {
+      for (let cx = Math.max(r * 0.75, 4); cx < width - Math.max(r * 0.75, 4); cx += 2) {
+        let signed = 0;
+        let strong = 0;
+        let seen = 0;
+        for (let k = 0; k < steps; k += 1) {
+          const x = Math.round(cx + cos[k] * r);
+          const y = Math.round(cy + sin[k] * r);
+          if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2) continue;
+          const i = y * width + x;
+          const radial = gx[i] * cos[k] + gy[i] * sin[k];
+          signed += radial;
+          if (Math.abs(radial) > 5) strong += 1;
+          seen += 1;
+        }
+        if (seen < steps * 0.8) continue;
+        // Conta soprattutto quanta circonferenza ha un bordo netto; il verso concorde fa da spareggio.
+        const score = (strong / steps) * 0.75 + Math.min(1, Math.abs(signed) / (steps * 12)) * 0.25;
+        if (score > 0.5) hits.push({ cx, cy, r, score });
+      }
+    }
+  }
+  hits.sort((a, b) => b.score - a.score || b.r - a.r);
+  const kept: FoundCircle[] = [];
+  for (const hit of hits) {
+    if (kept.length >= max) break;
+    // Niente cerchi che si sovrappongono: il bordo interno di una moneta o la sua capsula sono lo stesso pezzo.
+    if (kept.some((other) => Math.hypot(other.cx - hit.cx, other.cy - hit.cy) < (other.r + hit.r) * 0.8)) continue;
+    kept.push(hit);
+  }
+  if (kept.length === 0) return [];
+  // Loghi, etichette e fori del raccoglitore sono tondi piccoli: restano solo quelli grandi quasi quanto il migliore.
+  const floor = kept[0].score * 0.8;
+  const small = kept[0].r * 0.6;
+  return kept.filter((hit) => hit.score >= floor && hit.r >= small);
+}
+
 /** I fogli possibili, dal più vicino al numero contato. Sotto le otto monete non è un foglio. */
 export function nearestSheets<T extends { coins: number }>(count: number, sheets: readonly T[]): T[] {
   if (count < 8) return [];
@@ -373,6 +457,45 @@ export async function countCoinsInPhoto(dataUrl: string): Promise<number> {
     return countCoinBlobs(small.data, small.width, small.height);
   });
   return counts.sort((a, b) => a - b)[1];
+}
+
+function circleThumb(img: CanvasImageSource, fullW: number, fullH: number, scale: number, circle: Circle, edge = 168): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = edge;
+  canvas.height = edge;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas");
+  ctx.fillStyle = "#0c1733";
+  ctx.fillRect(0, 0, edge, edge);
+  ctx.beginPath();
+  ctx.arc(edge / 2, edge / 2, edge / 2, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.imageSmoothingQuality = "high";
+  const r = circle.r * 1.03;
+  ctx.drawImage(img, (circle.cx - r) / scale, (circle.cy - r) / scale, (r * 2) / scale, (r * 2) / scale, 0, 0, edge, edge);
+  void fullW;
+  void fullH;
+  return canvas.toDataURL("image/jpeg", 0.82);
+}
+
+/**
+ * Miniature dei tondi trovati nella foto, da sinistra a destra e dall'alto in basso.
+ * Con «manual» ritaglia solo il cerchio messo a mano. Non dice che moneta è: prende l'immagine.
+ */
+export async function cropCoins(dataUrl: string, manual?: { cx: number; cy: number; r: number } | null): Promise<string[]> {
+  const img = await loadImage(dataUrl);
+  const fullW = img.naturalWidth || img.width;
+  const fullH = img.naturalHeight || img.height;
+  const small = raster(img, fullW, fullH, 320);
+  const scale = small.width / fullW;
+  if (manual) {
+    const circle = { cx: manual.cx * small.width, cy: manual.cy * small.height, r: Math.max(8, manual.r * Math.min(small.width, small.height)) };
+    return [circleThumb(img, fullW, fullH, scale, circle)];
+  }
+  const found = findCircles(small.data, small.width, small.height);
+  const row = found.length > 0 ? found[0].r : 1;
+  found.sort((a, b) => Math.round(a.cy / row) - Math.round(b.cy / row) || a.cx - b.cx);
+  return found.map((circle) => circleThumb(img, fullW, fullH, scale, circle));
 }
 
 export type PhotoQuery = {

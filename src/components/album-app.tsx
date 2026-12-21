@@ -7,6 +7,7 @@ import { Check, ChevronLeft, Minus, Plus, X, ZoomIn } from "lucide-react";
 import { motion, MotionConfig } from "motion/react";
 import { AlbumSegments, AlbumToolbar, AppHeader, BottomNav, BottomSheet, FilterSheet, MoreSheet, PlusSheet, SHEET_SPRING } from "@/components/album-chrome";
 import { Coin3D } from "@/components/coin-3d";
+import { holdScroll, leaveView, onViewBack, useBackClose } from "@/lib/back-stack";
 import { COINS } from "@/data/coins";
 import { mergeEntries, ordinaryEntries } from "@/data/entries";
 import { ORDINARY_FACES } from "@/data/ordinarie";
@@ -101,7 +102,9 @@ function CoinFace({ id, alt, owned, className, mark, sizes = "96px", hero = fals
 function clamp(n, min, max) {
 	return Math.min(max, Math.max(min, n));
 }
+let zoomTouchedAt = 0;
 function CoinZoom({ shot, onClose }) {
+	useBackClose(onClose);
 	const [scale, setScale] = useState(1);
 	const [origin, setOrigin] = useState({
 		x: 0,
@@ -205,7 +208,12 @@ function CoinZoom({ shot, onClose }) {
 		if (pointers.current.size < 2) pinch.current.dist = 0;
 	}
 	return jsxs("div", {
-		className: "fixed inset-0 z-[70] flex flex-col bg-ink/95",
+		className: "pointer-events-auto fixed inset-0 z-[70] flex flex-col bg-ink/95",
+		"data-coin-zoom": "",
+		// Segno ogni tocco sull'ingrandimento: la scheda sotto lo riceve come «tocco fuori» solo a click finito.
+		onPointerDownCapture: () => {
+			zoomTouchedAt = Date.now();
+		},
 		role: "dialog",
 		"aria-modal": "true",
 		"aria-label": shot.alt,
@@ -515,7 +523,16 @@ export function AlbumApp() {
 		setOnlyCommon(false);
 		setSort("anno");
 	}
+	// Indietro tra le sezioni: torna a quella di prima, nel punto in cui eri.
+	useEffect(() => onViewBack((step) => {
+		setView(step.view);
+		requestAnimationFrame(() => requestAnimationFrame(() => holdScroll(step.y)));
+	}), []);
+	function remember(next) {
+		if (next !== view) leaveView(view, window.scrollY);
+	}
 	function showAlbum(patch = {}) {
+		remember("album");
 		setQuery("");
 		setFocus(patch.focus ?? null);
 		setYear(patch.year ?? "tutti");
@@ -527,6 +544,7 @@ export function AlbumApp() {
 		window.scrollTo(0, 0);
 	}
 	function go(next) {
+		remember(next);
 		setView(next);
 		window.scrollTo(0, 0);
 	}
@@ -1046,6 +1064,7 @@ function SheetRow({ label, hint, children }) {
 	);
 }
 function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, onValue, onPaid, onSighting, onDropSighting, onMint, onZoom, onUpdate, onDelete, customNote, canSearch, sets, onOpen, onCompare }) {
+	useBackClose(onClose);
 	const qty = holding.qty;
 	const dups = duplicatesOf({ ...holding, qty });
 	const setVariantQty = useCollection((s) => s.setVariantQty);
@@ -1106,7 +1125,15 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 		>
 			<DialogPortal>
 				<DialogOverlay className="sheet-veil fixed inset-0 z-40" />
-				<DialogContent asChild>
+				<DialogContent
+					asChild
+					onInteractOutside={(event) => {
+						// L'ingrandimento sta sopra la scheda ma fuori da lei: toccarlo non deve chiuderla.
+						// Vale anche per l'attimo dopo la sua chiusura, quando il fuoco torna alla pagina.
+						if (document.querySelector("[data-coin-zoom]")) zoomTouchedAt = Date.now();
+						if (Date.now() - zoomTouchedAt < 600) event.preventDefault();
+					}}
+				>
 				<motion.div initial={{ y: "100%" }} animate={{ y: 0 }} transition={SHEET_SPRING} className="sheet-body fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl outline-none">
 					<span className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#3a4d80]" aria-hidden="true" />
 					<div className="min-h-0 flex-1 overflow-y-auto">

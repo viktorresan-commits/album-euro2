@@ -132,6 +132,8 @@ export type FreePiece = {
   value: number | null;
   valueDate: string;
   valueSource: string;
+  /** Miniatura ritagliata da una tua foto, per i pezzi che il catalogo non ha. */
+  thumb?: string;
 };
 
 export type MetalQuote = { price: number; date: string };
@@ -303,6 +305,7 @@ function normalizePiece(row: FreePiece): FreePiece {
     value: money(row.value),
     valueDate: (row.valueDate ?? "").trim(),
     valueSource: (row.valueSource ?? "").trim(),
+    ...(typeof row.thumb === "string" && row.thumb.startsWith("data:image/") && row.thumb.length < 60000 ? { thumb: row.thumb } : {}),
   };
 }
 

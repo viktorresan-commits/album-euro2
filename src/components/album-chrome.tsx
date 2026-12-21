@@ -4,6 +4,7 @@ import type { ComponentType, ReactNode } from "react";
 import { motion } from "motion/react";
 import { COIN_YEARS } from "@/data/coins";
 import { Flag } from "@/components/flags";
+import { useBackClose } from "@/lib/back-stack";
 
 export type AlbumScope = "commemorative" | "ordinarie" | "cofanetti";
 export type AlbumSort = "anno" | "paese" | "valore" | "rarita";
@@ -33,6 +34,7 @@ export function BottomSheet({
   tall?: boolean;
   children: ReactNode;
 }) {
+  useBackClose(onClose);
   return (
     <Dialog
       open
