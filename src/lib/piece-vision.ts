@@ -90,30 +90,48 @@ export const identifyPhoto = createServerFn({ method: "POST" })
     if (calls.length >= 40) return { ok: false, reason: "errore", error: "Troppe foto in un'ora: riprova più tardi." };
     calls.push(now);
 
-    let token = process.env.AI_GATEWAY_API_KEY ?? "";
-    if (!token) {
-      try {
-        const { getRequest } = await import("@tanstack/react-start/server");
-        token = getRequest().headers.get("x-vercel-oidc-token") ?? "";
-      } catch {
-        token = "";
+    // Tre strade, nell'ordine: una chiave gratuita di Groq, una gratuita di OpenRouter, oppure l'AI Gateway di Vercel.
+    // Le chiavi stanno solo nelle variabili d'ambiente di Vercel: qui non ne passa nessuna in chiaro.
+    let url = "https://ai-gateway.vercel.sh/v1/chat/completions";
+    let model = MODEL;
+    let strict = true;
+    let token = "";
+    if (process.env.GROQ_API_KEY) {
+      url = "https://api.groq.com/openai/v1/chat/completions";
+      model = process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b";
+      token = process.env.GROQ_API_KEY;
+      strict = false;
+    } else if (process.env.OPENROUTER_API_KEY) {
+      url = "https://openrouter.ai/api/v1/chat/completions";
+      model = process.env.OPENROUTER_VISION_MODEL || "openrouter/free";
+      token = process.env.OPENROUTER_API_KEY;
+      strict = false;
+    } else {
+      token = process.env.AI_GATEWAY_API_KEY ?? "";
+      if (!token) {
+        try {
+          const { getRequest } = await import("@tanstack/react-start/server");
+          token = getRequest().headers.get("x-vercel-oidc-token") ?? "";
+        } catch {
+          token = "";
+        }
       }
+      if (!token) token = process.env.VERCEL_OIDC_TOKEN ?? "";
     }
-    if (!token) token = process.env.VERCEL_OIDC_TOKEN ?? "";
     if (!token) return { ok: false, reason: "spento", error: "Il riconoscimento automatico funziona solo sull'app pubblicata su Vercel." };
 
     try {
-      const res = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
+      const res = await fetch(url, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: MODEL,
+          model,
           temperature: 0,
           max_tokens: 1500,
-          response_format: { type: "json_object" },
+          ...(strict ? { response_format: { type: "json_object" } } : {}),
           messages: [
             { role: "system", content: PROMPT },
-            { role: "user", content: [{ type: "text", text: "Che cosa c'è in questa foto?" }, { type: "image_url", image_url: { url: data.image } }] },
+            { role: "user", content: [{ type: "text", text: "Che cosa c'è in questa foto? Rispondi solo con il JSON." }, { type: "image_url", image_url: { url: data.image } }] },
           ],
         }),
         signal: AbortSignal.timeout(40_000),
@@ -125,6 +143,7 @@ export const identifyPhoto = createServerFn({ method: "POST" })
         if (res.status === 402 || /credit|insufficient|payment|quota|billing|customer_verification/i.test(body)) {
           return { ok: false, reason: "credito", error: "Il credito AI Gateway dell'account Vercel è finito o non è attivo." };
         }
+        if (res.status === 429) return { ok: false, reason: "errore", error: "Il limite gratuito di oggi è finito: riprova più tardi." };
         if (res.status === 401 || res.status === 403) return { ok: false, reason: "spento", error: `Vercel non ha accettato l'identità del progetto (${res.status}).` };
         return { ok: false, reason: "errore", error: `Il servizio ha risposto ${res.status}.` };
       }
