@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #060d20;
+  --color-surface: #0e1a38;
+  --color-raised: #0c1733;
+  --color-line: rgba(227, 184, 74, 0.16);
+  --color-cream: #f2ede3;
+  --color-muted: #a9b8da;
+  --color-gold: #f3d07a;
+  --color-gold-deep: #e3b84a;
+  --color-muted-2: #8fa0c4;
+  --font-display: "Fraunces", "Iowan Old Style", Palatino, "Palatino Linotype", serif;
+  --font-sans: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
+  --radius-card: 1.25rem;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  html {
+    background: var(--color-ink);
+    color: var(--color-cream);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    min-height: 100dvh;
+    background: radial-gradient(120% 70% at 50% 0%, #152a5e 0%, #0a142f 45%, #060d20 100%);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+.coin-well {
+  box-shadow:
+    0 0 0 2px var(--color-gold-deep),
+    0 8px 18px rgba(0, 0, 0, 0.5),
+    inset 0 -6px 14px rgba(0, 0, 0, 0.35);
+}
+
+.coin-missing {
+  box-shadow: 0 0 0 1px rgba(227, 184, 74, 0.3);
+}
+
+.coin-missing img {
+  opacity: 0.55;
+}
+
+.coin-hero {
+  box-shadow:
+    0 0 0 3px var(--color-gold-deep),
+    0 0 46px rgba(243, 208, 122, 0.35),
+    0 16px 32px rgba(0, 0, 0, 0.55),
+    inset 0 -10px 24px rgba(0, 0, 0, 0.3);
+}
+
+.coin-hole {
+  display: grid;
+  width: 96px;
+  height: 96px;
+  place-items: center;
+  border-radius: 999px;
+  border: 1.5px dashed rgba(227, 184, 74, 0.35);
+  background: var(--color-raised);
+  box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.worth-slab {
+  background: linear-gradient(135deg, #3a2c10, #141f42);
+  border: 1px solid rgba(243, 208, 122, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Moneta mancante in vetrina: la sagoma spenta dentro la casella vuota. */
+.coin-ghost {
+  background: #16244a;
+  box-shadow: none;
+}
+
+.coin-ghost img {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+.coin-ghost span {
+  color: var(--color-muted);
+}
+
+/* Righe di filtri che scorrono in orizzontale: niente barra visibile. */
+.overflow-x-auto {
+  scrollbar-width: none;
+}
+
+.overflow-x-auto::-webkit-scrollbar {
+  display: none;
+}
+
+/* Riquadro del valore in Album: una riga, il resto si apre toccandola. */
+.album-worth > summary::-webkit-details-marker {
+  display: none;
+}

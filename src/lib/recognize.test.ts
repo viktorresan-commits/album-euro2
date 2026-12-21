@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { COINS } from "../data/coins.ts";
+import { findCoinCircle, narrowCoins, pickTop, printDistance, printFromRGBA, rankLabel } from "./recognize.ts";
+
+function solid(width: number, height: number, rgb: [number, number, number]): Uint8ClampedArray {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = rgb[0];
+    data[i + 1] = rgb[1];
+    data[i + 2] = rgb[2];
+    data[i + 3] = 255;
+  }
+  return data;
+}
+
+function disk(data: Uint8ClampedArray, width: number, height: number, cx: number, cy: number, radius: number, rgb: [number, number, number]) {
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if ((x - cx) ** 2 + (y - cy) ** 2 > radius * radius) continue;
+      const i = (y * width + x) * 4;
+      data[i] = rgb[0];
+      data[i + 1] = rgb[1];
+      data[i + 2] = rgb[2];
+    }
+  }
+}
+
+test("due immagini uguali hanno distanza zero", () => {
+  const pixels = solid(8, 8, [20, 40, 200]);
+  pixels[0] = 250;
+  const a = printFromRGBA(pixels, 8, 8);
+  const b = printFromRGBA(pixels, 8, 8);
+  assert.equal(printDistance(a, b), 0);
+});
+
+const label = COINS.map((coin) => ({ id: coin.id, country: coin.country, year: coin.year, title: coin.title }));
+
+test("la scritta del cofanetto Vaticano 2024 indica Tommaso d'Aquino", () => {
+  const text =
+    "Stato della Citta del Vaticano Zecca. Moneta commemorativa anno 2024. 750 anniversario della morte di San Tommaso D'Aquino. Valore nominale 2 euro.";
+  const found = rankLabel(text, label);
+  assert.equal(found.verdict, "sicura");
+  assert.equal(found.top[0]?.id, "va-2024-2");
+});
+
+test("Vaticano 2024 sono due monete, non tutto il catalogo", () => {
+  const rows = narrowCoins(label, "Città del Vaticano", 2024).map((coin) => coin.id).sort();
+  assert.deepEqual(rows, ["va-2024-1", "va-2024-2"]);
+  assert.equal(narrowCoins(label, "", 2024).length, 0);
+});
+
+test("una coincard ha un cerchio scuro sul rosso", () => {
+  const data = solid(80, 130, [176, 28, 36]);
+  disk(data, 80, 130, 40, 96, 16, [48, 46, 40]);
+  const circle = findCoinCircle(data, 80, 130);
+  assert.ok(circle);
+  assert.ok(Math.abs(circle.cx - 40) < 10);
+  assert.ok(Math.abs(circle.cy - 96) < 10);
+});
+
+test("una moneta sciolta ha l'anello chiaro", () => {
+  const data = solid(100, 100, [232, 230, 226]);
+  disk(data, 100, 100, 58, 46, 26, [168, 168, 172]);
+  disk(data, 100, 100, 58, 46, 15, [132, 102, 42]);
+  const circle = findCoinCircle(data, 100, 100);
+  assert.ok(circle);
+  assert.ok(Math.abs(circle.cx - 58) < 10);
+  assert.ok(Math.abs(circle.cy - 46) < 10);
+});
+
+test("una foto storta tiene il cerchio", () => {
+  const data = solid(110, 90, [170, 32, 40]);
+  disk(data, 110, 90, 70, 40, 18, [36, 34, 32]);
+  const circle = findCoinCircle(data, 110, 90);
+  assert.ok(circle);
+  assert.ok(Math.abs(circle.cx - 70) < 10);
+});
+
+test("senza monete non trova un cerchio", () => {
+  const data = solid(90, 90, [244, 242, 236]);
+  for (let x = 8; x < 70; x += 1) {
+    const i = (20 * 90 + x) * 4;
+    data[i] = 20;
+    data[i + 1] = 20;
+    data[i + 2] = 20;
+  }
+  assert.equal(findCoinCircle(data, 90, 90), null);
+});
+
+test("i tre candidati restano anche se la somiglianza è bassa", () => {
+  const top = pickTop(
+    [
+      { id: "a", distance: 0.72 },
+      { id: "b", distance: 0.41 },
+      { id: "c", distance: 0.9 },
+      { id: "d", distance: 0.55 },
+    ],
+    3,
+  );
+  assert.deepEqual(top.map((row) => row.id), ["b", "d", "a"]);
+});

@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Album €2",
+      "hasCanvas": false,
+      "bodyTextLen": 993,
+      "bodyTextHash": "449625d9657bbf7c4dd322ae359591a9c648db4e2ae2e25e4133ff3a3a5b94b2",
+      "bodyTextPrefix": "Album €2 COMMEMORATIVE DA 2 EURO 0 su 626 in album 626 TI MANCAN",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Album €2",
+      "hasCanvas": false,
+      "bodyTextLen": 993,
+      "bodyTextHash": "449625d9657bbf7c4dd322ae359591a9c648db4e2ae2e25e4133ff3a3a5b94b2",
+      "bodyTextPrefix": "Album €2 COMMEMORATIVE DA 2 EURO 0 su 626 in album 626 TI MANCAN",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}

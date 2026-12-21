@@ -1,0 +1,1182 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { COINS } from "@/data/coins";
+import { ORDINARY_FACES } from "@/data/ordinarie";
+import {
+  contentValue,
+  freePieceValue,
+  metalFloor,
+  setContribution,
+  type MetalBook,
+} from "@/data/album-totals";
+import type { Entry } from "@/data/entries";
+import { formatEUR } from "@/data/values";
+import {
+  SET_KINDS,
+  useCollection,
+  type CoinSet,
+  type FreePiece,
+  type Holding,
+  type MetalKind,
+  type MetalQuote,
+  type SetDraft,
+  type SetKind,
+} from "@/lib/collection";
+import { contentId, withMint } from "@/lib/content-id";
+import { catalogUnitInSet, mintPlan } from "@/lib/mint-variants";
+import { setSeriesPoints } from "@/lib/price-history";
+import { PhotoMatch } from "@/components/photo-match";
+import { PriceChart } from "@/components/price-series";
+import { AutoPrices, type FoundPrice } from "@/components/auto-prices";
+import { codeForCountry } from "@/data/entries";
+import { PRICE_DB_ASOF } from "@/data/price-db";
+import { dbRows } from "@/lib/price-db";
+import { identifySet } from "@/lib/set-lookup";
+import { commonIssueContents, pickTwoEuro, type SetGuess } from "@/lib/set-match";
+
+const COUNTRY_NAMES = [
+  ...new Set([
+    ...COINS.map((coin) => coin.country),
+    ...ORDINARY_FACES.map((face) => face.country),
+  ]),
+].sort((a, b) => a.localeCompare(b, "it"));
+
+const METALS: { id: MetalKind; label: string }[] = [
+  { id: "argento", label: "Argento" },
+  { id: "oro", label: "Oro" },
+  { id: "bimetallica", label: "Bimetallica" },
+  { id: "altro", label: "Altro" },
+];
+
+const control =
+  "mt-2 min-h-11 w-full rounded-full bg-raised px-4 text-sm ring-1 ring-line outline-none focus:ring-gold";
+
+const empty = (): SetDraft => ({
+  kind: "divisionale",
+  country: "",
+  year: new Date().getFullYear(),
+  title: "",
+  grade: "fdc",
+  mintage: null,
+  paid: null,
+  value: null,
+  boughtAt: "",
+  place: "",
+  note: "",
+  qty: 1,
+  forTrade: false,
+  contents: [],
+  freePieces: [],
+});
+
+function money(raw: string): number | null {
+  const text = raw.trim().replace(",", ".");
+  if (!text) return null;
+  const n = Number(text);
+  if (!Number.isFinite(n) || n < 0 || n > 100000) return null;
+  return Math.round(n * 100) / 100;
+}
+
+function grams(raw: string): number | null {
+  const text = raw.trim().replace(",", ".");
+  if (!text) return null;
+  const n = Number(text);
+  if (!Number.isFinite(n) || n <= 0 || n > 100000) return null;
+  return Math.round(n * 1000) / 1000;
+}
+
+function millesimi(raw: string): number | null {
+  const text = raw.trim().replace(",", ".");
+  if (!text) return null;
+  const n = Number(text);
+  if (!Number.isFinite(n) || n <= 0 || n > 1000) return null;
+  return Math.round(n);
+}
+
+function bookOf(metal: { argento: MetalQuote | null; oro: MetalQuote | null } | undefined): MetalBook {
+  return { argento: metal?.argento ?? null, oro: metal?.oro ?? null };
+}
+
+function metalSig(book: MetalBook): string {
+  return `${book.argento?.price ?? ""}|${book.argento?.date ?? ""}|${book.oro?.price ?? ""}|${book.oro?.date ?? ""}`;
+}
+
+function toDraft(set: CoinSet): SetDraft {
+  return {
+    kind: set.kind,
+    country: set.country,
+    year: set.year,
+    title: set.title,
+    grade: set.grade,
+    mintage: set.mintage,
+    paid: set.paid,
+    value: set.value,
+    boughtAt: set.boughtAt,
+    place: set.place,
+    note: set.note,
+    qty: set.qty,
+    forTrade: set.forTrade,
+    contents: set.contents ?? [],
+    freePieces: set.freePieces ?? [],
+    valueSource: set.valueSource ?? "",
+    valueDate: set.valueDate ?? "",
+    history: set.history ?? [],
+  };
+}
+
+/** Quello che il riconoscimento ha capito entra nella scheda: tipo, paese, anno, titolo e le monete dentro. */
+function withGuess(prev: SetDraft, guess: SetGuess, entries: Entry[]): SetDraft {
+  const catalog = entries.filter((coin) => !coin.custom && !coin.medal && !coin.ordinary);
+  const inside =
+    guess.kind === "serie" && guess.common
+      ? commonIssueContents(catalog, guess.year)
+      : pickTwoEuro(catalog, guess);
+  // Le monete già collegate restano solo se sono di quel paese e di quell'anno: una foto diversa non deve lasciare dentro quelle vecchie.
+  const byId = new Map(entries.map((coin) => [coin.id, coin]));
+  const kept = (prev.contents ?? []).filter((raw) => {
+    const coin = byId.get(contentId(raw).id);
+    return coin != null && coin.year === guess.year && (guess.common || coin.country === guess.country);
+  });
+  const contents = [...new Set([...kept, ...inside])];
+  const extra = guess.extras ? `Con ${guess.extras}.` : "";
+  return {
+    ...prev,
+    kind: guess.kind,
+    country: guess.country || prev.country,
+    year: guess.year,
+    title: guess.title || prev.title,
+    grade: guess.kind === "proof" ? "fs" : prev.grade ?? "fdc",
+    contents,
+    note: extra && !prev.note.includes(extra) ? [prev.note.trim(), extra].filter(Boolean).join(" ") : prev.note,
+  };
+}
+
+/** Un prezzo trovato entra nel valore, con fonte e data, e resta nello storico (uno per giorno). */
+function withFound(prev: SetDraft, found: FoundPrice): SetDraft {
+  const history = [...(prev.history ?? []).filter((row) => row.date !== found.date), { date: found.date, price: found.price, source: found.source }].sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
+  return { ...prev, value: found.price, valueSource: found.source, valueDate: found.date, history };
+}
+
+/**
+ * Confezione con dentro una sola 2 euro commemorativa: il prezzo è già nell'archivio dell'app.
+ * Vaticano, San Marino, Monaco e Andorra vendono la moneta solo confezionata: lì il prezzo base è già quello del folder.
+ */
+function localPrice(
+  set: Pick<SetDraft, "kind" | "country" | "contents">,
+  byId: Record<string, Entry>,
+): { price: number; label: string; date: string; sure: boolean } | null {
+  if (set.contents.length !== 1) return null;
+  const id = contentId(set.contents[0]).id;
+  const coin = byId[id];
+  if (!coin) return null;
+  const rows = dbRows(id);
+  const find = (v: string) => rows.find((row) => row.v === v);
+  const boxed = ["va", "sm", "mc", "ad"].includes(codeForCountry(coin.country).toLowerCase());
+  const row =
+    set.kind === "proof" ? find("proof") : set.kind === "coincard" ? find("coincard") : set.kind === "folder" ? (find("coincard") ?? (boxed ? find("std") : undefined)) : undefined;
+  if (!row) return null;
+  if (set.kind === "proof") {
+    return { price: row.p, label: `Se dentro c'è solo la 2 euro: ${coin.country} ${coin.year}, fondo specchio`, date: PRICE_DB_ASOF, sure: false };
+  }
+  const what = row.v === "coincard" ? "coincard" : "nella confezione ufficiale";
+  return { price: row.p, label: `${coin.country} ${coin.year}, ${what}`, date: PRICE_DB_ASOF, sure: true };
+}
+
+type Seen = { state: "busy" | "ok" | "error"; text: string; guess?: SetGuess };
+
+function guessLine(guess: SetGuess): string {
+  const kind = SET_KINDS.find((item) => item.id === guess.kind)?.label ?? "Confezione";
+  const parts = [kind, guess.country || (guess.common ? "più paesi" : ""), String(guess.year)];
+  if (guess.pieces) parts.push(`${guess.pieces} monete`);
+  if (guess.extras) parts.push(guess.extras);
+  return parts.filter(Boolean).join(" · ");
+}
+
+function asSet(draft: SetDraft, id: string): CoinSet {
+  return { ...toDraft({ ...draft, id }), id };
+}
+
+function blankPiece(): FreePiece {
+  return {
+    id: `pz-${Date.now().toString(36)}`,
+    description: "",
+    face: null,
+    metal: "altro",
+    weight: null,
+    fineness: null,
+    qty: 1,
+    value: null,
+    valueDate: "",
+    valueSource: "",
+  };
+}
+
+function sameSlot(raw: string, id: string, mint: string | null): boolean {
+  const slot = contentId(raw);
+  return slot.id === id && slot.mint === mint;
+}
+
+function hasSlot(contents: string[], id: string, mint: string | null): boolean {
+  return contents.some((raw) => sameSlot(raw, id, mint));
+}
+
+function titleFromContents(contents: string[], byId: Record<string, Entry>): string {
+  const first = contents.map((raw) => byId[contentId(raw).id]).find(Boolean);
+  if (!first) return "";
+  return `${first.country} ${first.year} — ${first.title}`;
+}
+
+function totalSentence(value: number | null, content: number | null, paid: number | null): string {
+  if (value != null) return "Nel totale uso il valore che hai scritto, per ogni cofanetto.";
+  if (content != null) return "Nel totale uso la somma del contenuto, per ogni cofanetto.";
+  if (paid != null) return "Nel totale uso il prezzo pagato, una volta sola.";
+  return "Senza un prezzo, questo cofanetto resta fuori dal totale.";
+}
+
+function slotUnit(coin: Entry | undefined, grade: CoinSet["grade"], mint: string | null, holding?: Holding | null): number | null {
+  if (!coin || coin.medal) return null;
+  return catalogUnitInSet(coin, grade, mint, holding);
+}
+
+function shortDate(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return y && m && d ? `${d}/${m}/${y.slice(2)}` : iso;
+}
+
+function SetFigures({
+  set,
+  byId,
+  metal,
+}: {
+  set: CoinSet;
+  byId: Record<string, Entry>;
+  metal: MetalBook;
+}) {
+  const holdings = useCollection((s) => s.holdings);
+  const content = contentValue(set, byId, metal, holdings);
+  const added = setContribution(set, { byId, metal, holdings });
+  return (
+    <div className="max-w-[9.5rem] text-right">
+      <p className="font-display text-2xl tabular-nums text-gold">
+        {added == null ? "—" : formatEUR(added)}
+      </p>
+      <p className="text-xs text-muted [overflow-wrap:anywhere]">
+        {added == null ? "Manca il prezzo" : set.value != null ? (set.valueSource ? `${set.valueSource}${set.valueDate ? ` · ${shortDate(set.valueDate)}` : ""}` : "valore scritto da te") : content != null ? "somma del contenuto" : "prezzo pagato"}
+      </p>
+    </div>
+  );
+}
+
+function MetalPrices() {
+  const metal = useCollection((s) => s.metal);
+  const setMetal = useCollection((s) => s.setMetal);
+  const initial = bookOf(useCollection.getState().metal);
+  const echoed = useRef(metalSig(initial));
+  const [fields, setFields] = useState(() => ({
+    argento: {
+      price: initial.argento ? String(initial.argento.price) : "",
+      date: initial.argento?.date ?? "",
+    },
+    oro: { price: initial.oro ? String(initial.oro.price) : "", date: initial.oro?.date ?? "" },
+  }));
+
+  useEffect(() => {
+    const book = bookOf(metal);
+    const sig = metalSig(book);
+    if (echoed.current === sig) return;
+    echoed.current = sig;
+    setFields({
+      argento: {
+        price: book.argento ? String(book.argento.price) : "",
+        date: book.argento?.date ?? "",
+      },
+      oro: { price: book.oro ? String(book.oro.price) : "", date: book.oro?.date ?? "" },
+    });
+  }, [metal]);
+
+  function commit(kind: "argento" | "oro", priceText: string, date: string) {
+    const current = bookOf(useCollection.getState().metal);
+    let quote: MetalQuote | null;
+    if (!priceText.trim()) quote = null;
+    else {
+      const price = money(priceText);
+      if (price == null || !date) return;
+      quote = { price, date };
+    }
+    const prev = current[kind];
+    if (quote == null && prev == null) return;
+    if (quote && prev && prev.price === quote.price && prev.date === quote.date) return;
+    const next = { ...current, [kind]: quote };
+    echoed.current = metalSig(next);
+    setMetal(kind, quote);
+  }
+
+  return (
+    <details className="mt-4 rounded-3xl bg-surface p-4 ring-1 ring-line">
+      <summary className="cursor-pointer text-sm font-medium">Prezzo al grammo</summary>
+      <p className="mt-1 text-xs text-muted">
+        Vale per i pezzi in argento o oro. Senza data non salvo il prezzo.
+      </p>
+      {(["argento", "oro"] as const).map((kind) => (
+        <div key={kind} className="mt-3 grid grid-cols-2 gap-2">
+          <label className="block text-sm font-medium" htmlFor={`cf-metallo-${kind}`}>
+            {kind === "argento" ? "Argento, euro al grammo" : "Oro, euro al grammo"}
+            <input
+              id={`cf-metallo-${kind}`}
+              inputMode="decimal"
+              value={fields[kind].price}
+              onChange={(event) => {
+                const price = event.target.value;
+                setFields((prev) => ({ ...prev, [kind]: { ...prev[kind], price } }));
+                commit(kind, price, fields[kind].date);
+              }}
+              className={control}
+            />
+          </label>
+          <label className="block text-sm font-medium" htmlFor={`cf-metallo-${kind}-data`}>
+            Data
+            <input
+              id={`cf-metallo-${kind}-data`}
+              type="date"
+              value={fields[kind].date}
+              onChange={(event) => {
+                const date = event.target.value;
+                setFields((prev) => ({ ...prev, [kind]: { ...prev[kind], date } }));
+                commit(kind, fields[kind].price, date);
+              }}
+              className={control}
+            />
+          </label>
+        </div>
+      ))}
+    </details>
+  );
+}
+
+export function Cofanetti({
+  sets,
+  entries,
+  onAdd,
+  onUpdate,
+  onRemove,
+  autoNew = 0,
+}: {
+  sets: CoinSet[];
+  entries: Entry[];
+  onAdd: (draft: SetDraft) => void;
+  onUpdate: (id: string, draft: SetDraft) => void;
+  onRemove: (id: string) => void;
+  /** Sale di uno quando il + chiede un cofanetto nuovo: apre subito la bozza. */
+  autoNew?: number;
+}) {
+  const metal = bookOf(useCollection((s) => s.metal));
+  const holdings = useCollection((s) => s.holdings);
+  const setQty = useCollection((s) => s.setQty);
+  const setGrade = useCollection((s) => s.setGrade);
+  const [open, setOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<SetDraft>(empty());
+  const [contentQuery, setContentQuery] = useState("");
+  const [seen, setSeen] = useState<Seen | null>(null);
+  const [formRun, setFormRun] = useState(0);
+  const [cardSeen, setCardSeen] = useState<(Seen & { id: string }) | null>(null);
+  const [cardRun, setCardRun] = useState<{ id: string; n: number }>({ id: "", n: 0 });
+  const byId = useMemo(() => Object.fromEntries(entries.map((coin) => [coin.id, coin])), [entries]);
+  const countries =
+    draft.country && !COUNTRY_NAMES.includes(draft.country)
+      ? [...COUNTRY_NAMES, draft.country]
+      : COUNTRY_NAMES;
+  const picks = useMemo(() => {
+    const q = contentQuery.trim().toLocaleLowerCase("it");
+    const pool = entries.filter((coin) => !coin.medal);
+    if (!q) return pool.slice(0, 12);
+    const tokens = q.split(/\s+/).filter(Boolean);
+    return pool
+      .filter((coin) => {
+        const hay = `${coin.country} ${coin.year} ${coin.title} ${coin.code}`.toLocaleLowerCase("it");
+        return tokens.every((token) => hay.includes(token));
+      })
+      .slice(0, 12);
+  }, [contentQuery, entries]);
+  const preview = asSet(draft, editId ?? "bozza");
+
+  useEffect(() => {
+    for (const set of sets) {
+      for (const raw of set.contents) {
+        const id = contentId(raw).id;
+        if (!id) continue;
+        const cur = holdings[id];
+        if (cur && cur.qty > 0) continue;
+        setQty(id, 1);
+        if (set.grade) setGrade(id, set.grade);
+      }
+    }
+  }, [sets, holdings, setQty, setGrade]);
+
+  /** Foto nel modulo: riconosce, compila e fa partire la ricerca dei prezzi, senza altri tocchi. */
+  async function seeInForm(image: string) {
+    setSeen({ state: "busy", text: "Guardo la foto…" });
+    try {
+      const result = await identifySet({ data: { image } });
+      if (!result.ok) {
+        setSeen({ state: "error", text: result.error });
+        return;
+      }
+      setDraft((prev) => withGuess(prev, result.guess, entries));
+      setSeen({ state: "ok", text: guessLine(result.guess), guess: result.guess });
+      // Un foglio d'album vale la somma delle monete dentro: lì non c'è un prezzo unico da cercare.
+      if (result.guess.kind !== "serie") setFormRun((n) => n + 1);
+    } catch {
+      setSeen({ state: "error", text: "Il riconoscimento non ha risposto. Riprova, oppure compila a mano." });
+    }
+  }
+
+  /** Foto su un cofanetto già salvato: propone, e tu confermi con un tocco prima che cambi i dati. */
+  async function seeInCard(id: string, image: string) {
+    setCardSeen({ id, state: "busy", text: "Guardo la foto…" });
+    try {
+      const result = await identifySet({ data: { image } });
+      if (!result.ok) {
+        setCardSeen({ id, state: "error", text: result.error });
+        return;
+      }
+      setCardSeen({ id, state: "ok", text: guessLine(result.guess), guess: result.guess });
+    } catch {
+      setCardSeen({ id, state: "error", text: "Il riconoscimento non ha risposto. Riprova tra poco." });
+    }
+  }
+
+  function applyToCard(set: CoinSet, guess: SetGuess) {
+    const { id, ...rest } = set;
+    onUpdate(id, withGuess({ ...rest, freePieces: rest.freePieces ?? [] }, guess, entries));
+    setCardSeen(null);
+    if (guess.kind !== "serie") setCardRun((prev) => ({ id, n: prev.n + 1 }));
+  }
+
+  function startNew() {
+    setSeen(null);
+    setEditId(null);
+    setDraft(empty());
+    setContentQuery("");
+    setOpen(true);
+  }
+
+  useEffect(() => {
+    if (autoNew > 0) startNew();
+    // Parte solo quando il contatore sale: startNew non è una dipendenza.
+  }, [autoNew]);
+
+  function startEdit(set: CoinSet) {
+    setSeen(null);
+    setEditId(set.id);
+    setDraft(toDraft(set));
+    setContentQuery("");
+    setOpen(true);
+  }
+
+  function save() {
+    const title = draft.title.trim() || titleFromContents(draft.contents, byId);
+    if (!title) return;
+    const next = { ...draft, title, freePieces: draft.freePieces ?? [] };
+    if (editId) onUpdate(editId, next);
+    else onAdd(next);
+    setOpen(false);
+  }
+
+  function addFromPhoto(id: string) {
+    const coin = byId[id];
+    setDraft((prev) => {
+      const already = hasSlot(prev.contents, id, null);
+      const contents = already ? prev.contents : [...prev.contents, id];
+      return {
+        ...prev,
+        contents,
+        country: prev.country || coin?.country || prev.country,
+        year: coin?.year ?? prev.year,
+        title: prev.title.trim() || (coin ? `${coin.country} ${coin.year} — ${coin.title}` : prev.title),
+      };
+    });
+  }
+
+  function toggleSlot(id: string, mint: string | null) {
+    setDraft((prev) => ({
+      ...prev,
+      contents: hasSlot(prev.contents, id, mint)
+        ? prev.contents.filter((raw) => !sameSlot(raw, id, mint))
+        : [...prev.contents, withMint(id, mint)],
+    }));
+  }
+
+  function patchPiece(id: string, patch: Partial<FreePiece>) {
+    setDraft((prev) => ({
+      ...prev,
+      freePieces: (prev.freePieces ?? []).map((piece) => (piece.id === id ? { ...piece, ...patch } : piece)),
+    }));
+  }
+
+  return (
+    <div>
+      <div className="flex items-end justify-between gap-3">
+        <h2 className="font-display text-2xl">Cofanetti</h2>
+        <button
+          type="button"
+          className="min-h-11 rounded-full bg-gold px-3 text-sm font-medium text-ink"
+          onClick={startNew}
+        >
+          Aggiungi cofanetto
+        </button>
+      </div>
+      <details className="album-worth mt-2 text-sm text-muted">
+        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 text-cream">
+          <span className="grid size-6 place-items-center rounded-full text-xs text-muted ring-1 ring-line" aria-hidden="true">
+            i
+          </span>
+          Come si calcola il valore
+        </summary>
+        <p className="pb-2">
+          Il valore è quello che scrivi tu. Se lo lasci vuoto uso la somma del contenuto, per ogni cofanetto. Se
+          manca anche quella, uso il prezzo pagato, una volta sola. Se non c’è un prezzo, il cofanetto resta fuori
+          dal totale. Una moneta collegata conta come posseduta, ma non si somma un’altra volta.
+        </p>
+      </details>
+      <MetalPrices />
+      {open ? (
+        <form
+          className="mt-4 rounded-3xl bg-surface p-4 ring-1 ring-line"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <PhotoMatch
+            slot={editId ? `set:${editId}` : "set:bozza"}
+            mode="cofanetto"
+            country={draft.country}
+            year={draft.year}
+            onCoin={addFromPhoto}
+            onPhoto={(image) => void seeInForm(image)}
+          />
+          {seen ? (
+            <p className={`mt-2 rounded-2xl p-3 text-sm ring-1 ${seen.state === "error" ? "text-[#ff9a8a] ring-[#ff9a8a]/40" : "text-cream ring-line"}`} role="status" data-seen={seen.state}>
+              {seen.state === "ok" ? <span className="block text-[11px] tracking-[0.16em] text-gold uppercase">Ho riconosciuto</span> : null}
+              {seen.text}
+              {seen.state === "ok" ? (
+                <span className="mt-1 block text-xs text-muted">
+                  {seen.guess?.kind === "serie"
+                    ? "Ho compilato i campi e messo dentro le monete: il valore è la loro somma. Correggi quello che non torna."
+                    : "Ho compilato i campi qui sotto e cerco i prezzi. Correggi quello che non torna."}
+                </span>
+              ) : null}
+            </p>
+          ) : null}
+          <label className="mt-3 block text-sm font-medium" htmlFor="cf-tipo">
+            Tipo
+            <select
+              id="cf-tipo"
+              value={draft.kind}
+              onChange={(event) => setDraft({ ...draft, kind: event.target.value as SetKind })}
+              className={control}
+            >
+              {SET_KINDS.map((kind) => (
+                <option key={kind.id} value={kind.id}>
+                  {kind.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="mt-3 block text-sm font-medium" htmlFor="cf-titolo">
+            Titolo
+            <input
+              id="cf-titolo"
+              value={draft.title}
+              onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+              className={control}
+            />
+          </label>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <label className="block text-sm font-medium" htmlFor="cf-paese">
+              Paese
+              <select
+                id="cf-paese"
+                value={draft.country}
+                onChange={(event) => setDraft({ ...draft, country: event.target.value })}
+                className={control}
+              >
+                <option value="">Scegli il paese</option>
+                {countries.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm font-medium" htmlFor="cf-anno">
+              Anno
+              <input
+                id="cf-anno"
+                inputMode="numeric"
+                value={draft.year}
+                onChange={(event) =>
+                  setDraft({ ...draft, year: Number(event.target.value) || draft.year })
+                }
+                className={control}
+              />
+            </label>
+          </div>
+          <label className="mt-3 block text-sm font-medium" htmlFor="cf-grado">
+            Conservazione
+            <select
+              id="cf-grado"
+              value={draft.grade ?? ""}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  grade: event.target.value === "fs" ? "fs" : event.target.value === "fdc" ? "fdc" : null,
+                })
+              }
+              className={control}
+            >
+              <option value="fdc">Fior di conio</option>
+              <option value="fs">Fondo specchio</option>
+            </select>
+          </label>
+          <label className="mt-3 block text-sm font-medium" htmlFor="cf-tiratura">
+            Tiratura, se nota
+            <input
+              id="cf-tiratura"
+              inputMode="numeric"
+              value={draft.mintage ?? ""}
+              placeholder="non nota"
+              onChange={(event) =>
+                setDraft({ ...draft, mintage: event.target.value ? Number(event.target.value) : null })
+              }
+              className={control}
+            />
+          </label>
+          <label className="mt-3 block text-sm font-medium" htmlFor="cf-pagata">
+            Pagata
+            <input
+              id="cf-pagata"
+              inputMode="decimal"
+              value={draft.paid ?? ""}
+              placeholder="spesa totale"
+              onChange={(event) => setDraft({ ...draft, paid: money(event.target.value) })}
+              className={control}
+            />
+          </label>
+          <label className="mt-3 block text-sm font-medium" htmlFor="cf-vale">
+            Vale secondo me
+            <input
+              id="cf-vale"
+              inputMode="decimal"
+              value={draft.value ?? ""}
+              placeholder="per un cofanetto"
+              onChange={(event) => setDraft({ ...draft, value: money(event.target.value), valueSource: "", valueDate: "" })}
+              className={control}
+            />
+          </label>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <label className="block text-sm font-medium" htmlFor="cf-pagata-data">
+              Data d’acquisto
+              <input
+                id="cf-pagata-data"
+                type="date"
+                value={draft.boughtAt}
+                onChange={(event) => setDraft({ ...draft, boughtAt: event.target.value })}
+                className={control}
+              />
+            </label>
+            <label className="block text-sm font-medium" htmlFor="cf-luogo">
+              Luogo
+              <input
+                id="cf-luogo"
+                value={draft.place}
+                onChange={(event) => setDraft({ ...draft, place: event.target.value })}
+                className={control}
+              />
+            </label>
+          </div>
+          <label className="mt-3 block text-sm font-medium" htmlFor="cf-qty">
+            Quantità
+            <input
+              id="cf-qty"
+              inputMode="numeric"
+              value={draft.qty}
+              onChange={(event) =>
+                setDraft({ ...draft, qty: Math.max(0, Number(event.target.value) || 0) })
+              }
+              className={control}
+            />
+          </label>
+          <label className="mt-3 flex min-h-11 items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={draft.forTrade}
+              onChange={(event) => setDraft({ ...draft, forTrade: event.target.checked })}
+            />
+            Disponibile per scambio
+          </label>
+          <label className="mt-3 block text-sm font-medium" htmlFor="cf-nota">
+            Nota
+            <textarea
+              id="cf-nota"
+              value={draft.note}
+              rows={2}
+              onChange={(event) => setDraft({ ...draft, note: event.target.value })}
+              className="mt-2 w-full rounded-2xl bg-raised p-3 text-sm ring-1 ring-line outline-none focus:ring-gold"
+            />
+          </label>
+          <fieldset className="mt-4 min-w-0">
+            <legend className="text-sm font-medium">Contenuto</legend>
+            {draft.contents.length > 0 ? (
+              <ul className="mt-2">
+                {draft.contents.map((raw) => {
+                  const slot = contentId(raw);
+                  const coin = byId[slot.id];
+                  const unit = slotUnit(coin, draft.grade, slot.mint);
+                  const name = coin
+                    ? `${coin.country} ${coin.year}${slot.mint ? ` ${slot.mint}` : ""} — ${coin.title}`
+                    : raw;
+                  return (
+                    <li
+                      key={raw}
+                      className="mt-2 flex min-h-11 items-center gap-2 rounded-full bg-raised px-3 text-sm ring-1 ring-line"
+                    >
+                      <span className="min-w-0 flex-1 truncate">{name}</span>
+                      <span className="shrink-0 tabular-nums text-gold">
+                        {unit == null ? "non calcolabile" : formatEUR(unit)}
+                      </span>
+                      <button
+                        type="button"
+                        className="min-h-11 px-2 text-sm text-muted"
+                        aria-label={`Togli ${name}`}
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            contents: prev.contents.filter((item) => item !== raw),
+                          }))
+                        }
+                      >
+                        Togli
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            <input
+              value={contentQuery}
+              onChange={(event) => setContentQuery(event.target.value)}
+              placeholder="Cerca moneta, paese, anno"
+              aria-label="Cerca monete da collegare"
+              className={control}
+            />
+            <ul className="mt-2 max-h-64 overflow-y-auto">
+              {picks.map((coin) => {
+                const plan = mintPlan(coin.id);
+                if (!plan) {
+                  const on = hasSlot(draft.contents, coin.id, null);
+                  const unit = catalogUnitInSet(coin, draft.grade, null);
+                  return (
+                    <li key={coin.id}>
+                      <label className="flex min-h-11 min-w-0 items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          aria-label={`Collega ${coin.country} ${coin.year} ${coin.title}`}
+                          onChange={() => toggleSlot(coin.id, null)}
+                        />
+                        <span className="tabular-nums text-muted">{coin.year}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {coin.country} — {coin.title}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted">{formatEUR(unit)}</span>
+                      </label>
+                    </li>
+                  );
+                }
+                return (
+                  <li key={coin.id} className="mt-2">
+                    <p className="text-sm">
+                      <span className="tabular-nums text-muted">{coin.year}</span> {coin.country} — {coin.title}
+                    </p>
+                    <ul>
+                      {plan.map((row) => {
+                        const on = hasSlot(draft.contents, coin.id, row.letter);
+                        const unit = catalogUnitInSet(coin, draft.grade, row.letter);
+                        return (
+                          <li key={row.letter}>
+                            <label className="flex min-h-11 min-w-0 items-center gap-2 text-sm">
+                              <input
+                                type="checkbox"
+                                checked={on}
+                                aria-label={`Collega ${coin.country} ${coin.year} ${coin.title} lettera ${row.letter}`}
+                                onChange={() => toggleSlot(coin.id, row.letter)}
+                              />
+                              <span>
+                                {row.letter} · {row.label}
+                              </span>
+                              <span className="ml-auto shrink-0 tabular-nums text-muted">{formatEUR(unit)}</span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </li>
+                );
+              })}
+              {picks.length === 0 ? <li className="text-sm text-muted">Nessuna moneta.</li> : null}
+            </ul>
+          </fieldset>
+          <fieldset className="mt-4 min-w-0">
+            <legend className="text-sm font-medium">Pezzi che non sono da 2 euro</legend>
+            <ul>
+              {(draft.freePieces ?? []).map((piece) => {
+                const floor = metalFloor(piece, metal);
+                const worth = freePieceValue(piece, metal);
+                return (
+                  <li key={piece.id} className="mt-3 rounded-3xl bg-raised p-3 ring-1 ring-line">
+                    <label className="block text-sm font-medium" htmlFor={`cf-pz-desc-${piece.id}`}>
+                      Descrizione
+                      <input
+                        id={`cf-pz-desc-${piece.id}`}
+                        value={piece.description}
+                        onChange={(event) => patchPiece(piece.id, { description: event.target.value })}
+                        className={control}
+                      />
+                    </label>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <label className="block text-sm font-medium" htmlFor={`cf-pz-face-${piece.id}`}>
+                        Valore facciale
+                        <input
+                          id={`cf-pz-face-${piece.id}`}
+                          inputMode="decimal"
+                          value={piece.face ?? ""}
+                          onChange={(event) => patchPiece(piece.id, { face: money(event.target.value) })}
+                          className={control}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium" htmlFor={`cf-pz-metal-${piece.id}`}>
+                        Metallo
+                        <select
+                          id={`cf-pz-metal-${piece.id}`}
+                          value={piece.metal}
+                          onChange={(event) =>
+                            patchPiece(piece.id, { metal: event.target.value as MetalKind })
+                          }
+                          className={control}
+                        >
+                          {METALS.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <label className="block text-sm font-medium" htmlFor={`cf-pz-peso-${piece.id}`}>
+                        Peso, grammi
+                        <input
+                          id={`cf-pz-peso-${piece.id}`}
+                          inputMode="decimal"
+                          value={piece.weight ?? ""}
+                          onChange={(event) => patchPiece(piece.id, { weight: grams(event.target.value) })}
+                          className={control}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium" htmlFor={`cf-pz-milli-${piece.id}`}>
+                        Millesimi
+                        <input
+                          id={`cf-pz-milli-${piece.id}`}
+                          inputMode="numeric"
+                          value={piece.fineness ?? ""}
+                          onChange={(event) =>
+                            patchPiece(piece.id, { fineness: millesimi(event.target.value) })
+                          }
+                          className={control}
+                        />
+                      </label>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <label className="block text-sm font-medium" htmlFor={`cf-pz-qty-${piece.id}`}>
+                        Quantità
+                        <input
+                          id={`cf-pz-qty-${piece.id}`}
+                          inputMode="numeric"
+                          value={piece.qty}
+                          onChange={(event) => {
+                            const n = Math.round(Number(event.target.value));
+                            patchPiece(piece.id, {
+                              qty: Number.isFinite(n) ? Math.max(1, Math.min(99, n)) : 1,
+                            });
+                          }}
+                          className={control}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium" htmlFor={`cf-pz-vale-${piece.id}`}>
+                        Vale secondo me
+                        <input
+                          id={`cf-pz-vale-${piece.id}`}
+                          inputMode="decimal"
+                          value={piece.value ?? ""}
+                          onChange={(event) => patchPiece(piece.id, { value: money(event.target.value) })}
+                          className={control}
+                        />
+                      </label>
+                    </div>
+                    <label className="mt-3 block text-sm font-medium" htmlFor={`cf-pz-data-${piece.id}`}>
+                      Data del valore
+                      <input
+                        id={`cf-pz-data-${piece.id}`}
+                        type="date"
+                        value={piece.valueDate}
+                        onChange={(event) => patchPiece(piece.id, { valueDate: event.target.value })}
+                        className={control}
+                      />
+                    </label>
+                    <label className="mt-3 block text-sm font-medium" htmlFor={`cf-pz-fonte-${piece.id}`}>
+                      Fonte
+                      <input
+                        id={`cf-pz-fonte-${piece.id}`}
+                        value={piece.valueSource}
+                        onChange={(event) => patchPiece(piece.id, { valueSource: event.target.value })}
+                        className={control}
+                      />
+                    </label>
+                    <p className="mt-2 text-sm tabular-nums">
+                      {worth == null ? "non calcolabile" : formatEUR(worth)}
+                      {floor != null ? ` · metallo ${formatEUR(floor)}` : ""}
+                    </p>
+                    <button
+                      type="button"
+                      className="mt-2 min-h-11 text-sm text-muted"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          freePieces: (prev.freePieces ?? []).filter((item) => item.id !== piece.id),
+                        }))
+                      }
+                    >
+                      Togli pezzo
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <button
+              type="button"
+              className="mt-3 min-h-11 w-full rounded-full text-sm ring-1 ring-line"
+              onClick={() =>
+                setDraft((prev) => ({
+                  ...prev,
+                  freePieces: [...(prev.freePieces ?? []), blankPiece()],
+                }))
+              }
+            >
+              Aggiungi pezzo libero
+            </button>
+          </fieldset>
+          <AutoPrices
+            subject={{ kind: draft.kind, country: draft.country, year: draft.year, title: draft.title, extras: seen?.guess?.extras ?? "" }}
+            run={formRun}
+            local={localPrice(draft, byId)}
+            autoUse
+            onUse={(found) => setDraft((prev) => withFound(prev, found))}
+          />
+          <div className="mt-4 rounded-2xl bg-raised p-3 ring-1 ring-line">
+            <SetFigures set={preview} byId={byId} metal={metal} />
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              className="min-h-11 rounded-full text-sm ring-1 ring-line"
+              onClick={() => setOpen(false)}
+            >
+              Annulla
+            </button>
+            <button type="submit" className="min-h-11 rounded-full bg-gold text-sm font-medium text-ink">
+              Salva cofanetto
+            </button>
+          </div>
+        </form>
+      ) : null}
+      <ul className="mt-4">
+        {sets.length === 0 ? (
+          <li className="mt-8 text-center">
+            <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-raised ring-1 ring-line">
+              <svg viewBox="0 0 48 48" className="size-8 text-gold" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="8" y="12" width="32" height="24" rx="3" />
+                <circle cx="24" cy="24" r="6" />
+              </svg>
+            </div>
+            <p className="mt-3 font-display text-lg">Non hai ancora cofanetti</p>
+            <button type="button" className="mt-4 min-h-11 rounded-full bg-gold px-5 text-sm font-medium text-ink" onClick={startNew}>
+              Aggiungi il primo
+            </button>
+          </li>
+        ) : null}
+        {sets.map((set) => {
+          const pieces = set.freePieces ?? [];
+          return (
+            <li key={set.id} className="mt-3 rounded-3xl border border-line bg-surface p-3.5">
+              <button type="button" className="w-full text-left" onClick={() => setOpenId(openId === set.id ? null : set.id)}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] tracking-[0.14em] text-gold uppercase">
+                      {SET_KINDS.find((kind) => kind.id === set.kind)?.label}
+                    </p>
+                    <h3 className="mt-1 font-display text-lg leading-tight">{set.title}</h3>
+                    <p className="mt-1 text-sm text-muted">
+                      {set.country || "Paese non indicato"} · {set.year}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <SetFigures set={{ ...set, freePieces: pieces }} byId={byId} metal={metal} />
+                  </div>
+                </div>
+                {set.contents.length > 0 ? (
+                  <div className="mt-3 flex items-center gap-1">
+                    {set.contents.slice(0, 6).map((raw) => {
+                      const id = contentId(raw).id;
+                      return (
+                        <img
+                          key={raw}
+                          src={`/coins/sm/${id}.webp`}
+                          alt=""
+                          className="size-9 rounded-full bg-ink object-cover ring-1 ring-line"
+                        />
+                      );
+                    })}
+                    {set.contents.length > 6 ? (
+                      <span className="ml-1 text-sm text-muted">+{set.contents.length - 6}</span>
+                    ) : null}
+                  </div>
+                ) : null}
+              </button>
+              {openId === set.id ? (
+                <>
+              <PhotoMatch
+                slot={`set:${set.id}`}
+                mode="cofanetto"
+                country={set.country}
+                year={set.year}
+                onPhoto={(image) => void seeInCard(set.id, image)}
+                onCoin={(id) => {
+                  if (set.contents.some((raw) => contentId(raw).id === id)) return;
+                  const coin = byId[id];
+                  const { id: setId, ...rest } = set;
+                  onUpdate(setId, {
+                    ...rest,
+                    contents: [...rest.contents, id],
+                    country: rest.country || coin?.country || rest.country,
+                    year: coin?.year ?? rest.year,
+                    title: rest.title.trim() || (coin ? `${coin.country} ${coin.year} — ${coin.title}` : rest.title),
+                  });
+                }}
+              />
+              {cardSeen && cardSeen.id === set.id ? (
+                <div className={`mt-2 rounded-2xl p-3 text-sm ring-1 ${cardSeen.state === "error" ? "text-[#ff9a8a] ring-[#ff9a8a]/40" : "text-cream ring-line"}`} role="status" data-seen={cardSeen.state}>
+                  {cardSeen.state === "ok" ? <span className="block text-[11px] tracking-[0.16em] text-gold uppercase">Ho riconosciuto</span> : null}
+                  {cardSeen.text}
+                  {cardSeen.state === "ok" && cardSeen.guess ? (
+                    <>
+                      <span className="mt-1 block text-xs text-muted">{cardSeen.guess.title}</span>
+                      <button
+                        type="button"
+                        className="mt-2 min-h-11 w-full rounded-full bg-gold text-sm font-medium text-ink"
+                        onClick={() => applyToCard(set, cardSeen.guess as SetGuess)}
+                      >
+                        Aggiorna il cofanetto e cerca i prezzi
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+              <PriceChart points={setSeriesPoints(set)} />
+              <AutoPrices
+                subject={{ kind: set.kind, country: set.country, year: set.year, title: set.title }}
+                run={cardRun.id === set.id ? cardRun.n : 0}
+                local={localPrice(set, byId)}
+                autoUse={set.value == null || Boolean(set.valueSource)}
+                onUse={(found) => {
+                  const { id: setId, ...rest } = set;
+                  onUpdate(setId, withFound({ ...rest, freePieces: rest.freePieces ?? [] }, found));
+                }}
+              />
+              {set.contents.length === 0 && pieces.length === 0 ? (
+                <p className="mt-2 text-sm text-cream">Nessuna moneta collegata</p>
+              ) : (
+                <ul className="mt-2 text-sm">
+                  {set.contents.map((raw) => {
+                    const slot = contentId(raw);
+                    const coin = byId[slot.id];
+                    const unit = slotUnit(coin, set.grade, slot.mint, holdings[slot.id]);
+                    const name = coin
+                      ? `${coin.country} ${coin.year}${slot.mint ? ` ${slot.mint}` : ""} — ${coin.title}`
+                      : raw;
+                    return (
+                      <li key={raw} className="mt-2 flex items-center justify-between gap-3">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <img
+                            src={`/coins/sm/${slot.id}.webp`}
+                            alt=""
+                            className="size-11 shrink-0 rounded-full bg-ink object-cover ring-1 ring-line"
+                          />
+                          <span className="min-w-0 truncate">{name}</span>
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted">
+                          {unit == null ? "non calcolabile" : formatEUR(unit)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                  {pieces.map((piece) => {
+                    const floor = metalFloor(piece, metal);
+                    const worth = freePieceValue(piece, metal);
+                    return (
+                      <li key={piece.id} className="mt-1">
+                        <span className="flex justify-between gap-3">
+                          <span className="min-w-0 truncate">
+                            {piece.description || "Pezzo senza descrizione"}
+                          </span>
+                          <span className="shrink-0 tabular-nums text-muted">
+                            {worth == null ? "non calcolabile" : formatEUR(worth)}
+                          </span>
+                        </span>
+                        {floor != null ? (
+                          <span className="block text-xs text-muted">metallo {formatEUR(floor)}</span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {set.mintage == null ? <p className="mt-1 text-xs text-muted">Tiratura non nota</p> : null}
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  className="min-h-11 rounded-full px-3 text-sm ring-1 ring-line"
+                  onClick={() => startEdit(set)}
+                >
+                  Modifica
+                </button>
+                <button
+                  type="button"
+                  className="min-h-11 px-3 text-sm text-muted"
+                  onClick={() => onRemove(set.id)}
+                >
+                  Elimina
+                </button>
+              </div>
+                </>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
