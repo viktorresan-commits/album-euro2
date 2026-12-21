@@ -147,9 +147,12 @@ export const identifyPhoto = createServerFn({ method: "POST" })
         if (res.status === 401 || res.status === 403) return { ok: false, reason: "spento", error: `Vercel non ha accettato l'identità del progetto (${res.status}).` };
         return { ok: false, reason: "errore", error: `Il servizio ha risposto ${res.status}.` };
       }
-      const json = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
+      const json = (await res.json()) as { model?: string; choices?: { message?: { content?: unknown } }[] };
       const content = json.choices?.[0]?.message?.content;
-      return readSeen(typeof content === "string" ? content : JSON.stringify(content ?? ""));
+      const seen = readSeen(typeof content === "string" ? content : JSON.stringify(content ?? ""));
+      // Quale modello ha risposto e se la risposta era leggibile: serve a scegliere quello giusto.
+      console.info("[riconoscimento]", json.model ?? model, seen.ok ? `ok ${seen.pieces.length}` : `${seen.reason}: ${String(content ?? "").slice(0, 160)}`);
+      return seen;
     } catch {
       return { ok: false, reason: "errore", error: "Il servizio non ha risposto in tempo." };
     }
