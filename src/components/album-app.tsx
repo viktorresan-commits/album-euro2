@@ -11,7 +11,7 @@ import { holdScroll, leaveView, onViewBack, useBackClose } from "@/lib/back-stac
 import { COINS } from "@/data/coins";
 import { mergeEntries, ordinaryEntries } from "@/data/entries";
 import { ORDINARY_FACES } from "@/data/ordinarie";
-import { albumTotals } from "@/data/album-totals";
+import { albumTotals, setContribution } from "@/data/album-totals";
 import { circulatedUnit, formatEUR, formatFace, gradeUnit, latestSighting, marketQuote, quotedUnit, valueOrigin } from "@/data/values";
 import { backupSummary, exportBackup, parseBackup } from "@/lib/backup";
 import { FACTS, formatIssued, MINT_CITY } from "@/data/facts";
@@ -462,6 +462,18 @@ export function AlbumApp() {
 	const q = query.trim().toLocaleLowerCase("it");
 	const entries = useMemo(() => [...mergeEntries(customCoins), ...ordinaryEntries()], [customCoins]);
 	const byId = useMemo(() => Object.fromEntries(entries.map((coin) => [coin.id, coin])), [entries]);
+	// Cofanetti in home: dal più recente, con la prima moneta come copertina e quanto aggiungono al totale.
+	const homeBoxes = useMemo(() => [...sets].sort((x, y) => y.year - x.year || x.title.localeCompare(y.title, "it")).map((set) => {
+		const pieces = set.freePieces ?? [];
+		const first = set.contents[0];
+		return {
+			id: set.id,
+			title: set.title,
+			year: set.year,
+			cover: first ? `/coins/sm/${String(first).split("@")[0]}.webp` : pieces.find((piece) => piece.thumb)?.thumb ?? null,
+			value: setContribution({ ...set, freePieces: pieces }, { byId, metal: { argento: metal?.argento ?? null, oro: metal?.oro ?? null }, holdings }),
+		};
+	}), [sets, byId, metal, holdings]);
 	const totals = useMemo(() => albumTotals(entries, holdings, sets, metal), [
 		entries,
 		holdings,
@@ -603,6 +615,11 @@ export function AlbumApp() {
 								}}
 								onExplore={() => go("esplora")}
 								onValue={() => go("valore")}
+								boxes={homeBoxes}
+								onBoxes={() => {
+									setScope("cofanetti");
+									window.scrollTo(0, 0);
+								}}
 							/>
 						) : null}
 						{view === "scambi" ? (

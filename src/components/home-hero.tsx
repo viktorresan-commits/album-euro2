@@ -19,6 +19,8 @@ export function HomeHero({
   onMap,
   onExplore,
   onValue,
+  boxes = [],
+  onBoxes,
 }: {
   entries: Entry[];
   holdings: Record<string, Holding>;
@@ -30,6 +32,8 @@ export function HomeHero({
   onMap: () => void;
   onExplore: () => void;
   onValue: () => void;
+  boxes?: { id: string; title: string; year: number; cover: string | null; value: number | null }[];
+  onBoxes?: () => void;
 }) {
   const data = useMemo(() => {
     const coins = entries.filter((coin) => !coin.ordinary && !coin.custom && !coin.medal);
@@ -168,6 +172,36 @@ export function HomeHero({
                     <img src={`/coins/sm/${coin.id}.webp`} alt="" width="256" height="256" loading="lazy" decoding="async" className="size-full object-cover" />
                   </span>
                   <span className="mt-1 line-clamp-2 text-[11px] leading-tight text-muted">{coin.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {boxes.length > 0 && onBoxes ? (
+        <div className="mt-4">
+          <button type="button" className="flex min-h-11 w-full items-center justify-between gap-3 text-left" onClick={onBoxes}>
+            <h3 className="font-display text-[20px] leading-tight text-cream">Cofanetti e pezzi speciali</h3>
+            <span className="flex shrink-0 items-center gap-1 text-sm text-gold tabular-nums">
+              {boxes.some((box) => box.value != null) ? formatEUR(boxes.reduce((sum, box) => sum + (box.value ?? 0), 0)) : `${boxes.length}`}
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </span>
+          </button>
+          <ul className="home-strip -mx-4 mt-1 flex gap-2.5 overflow-x-auto px-4 pt-1 pb-2">
+            {boxes.slice(0, 12).map((box) => (
+              <li key={box.id} className="w-[132px] shrink-0">
+                <button type="button" className="set-card block w-full rounded-2xl p-3 text-left" onClick={onBoxes} aria-label={`Apri i cofanetti: ${box.title}`}>
+                  {box.cover ? (
+                    <img src={box.cover} alt="" loading="lazy" className="set-coin size-14 rounded-full bg-cream object-cover" />
+                  ) : (
+                    <span className="grid size-14 place-items-center rounded-full bg-ink/60 font-display text-lg text-gold ring-1 ring-line">{String(box.year).slice(-2)}</span>
+                  )}
+                  <span className="mt-2 line-clamp-2 block min-h-[2.4em] text-[13px] leading-tight text-cream">{box.title}</span>
+                  <span className="mt-1 flex items-baseline justify-between gap-1 text-xs text-muted tabular-nums">
+                    {box.year}
+                    <span className="text-[13px] font-medium text-gold">{box.value != null ? formatEUR(box.value) : "—"}</span>
+                  </span>
                 </button>
               </li>
             ))}

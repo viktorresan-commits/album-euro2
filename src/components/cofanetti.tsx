@@ -311,7 +311,7 @@ function SetFigures({
   const added = setContribution(set, { byId, metal, holdings });
   return (
     <div className="max-w-[9.5rem] shrink-0 text-right">
-      <p className="font-display text-[22px] leading-tight tabular-nums text-gold">
+      <p className="font-display text-[26px] leading-tight tabular-nums text-gold">
         {added == null ? "—" : formatEUR(added)}
       </p>
       <p className="text-xs text-muted [overflow-wrap:anywhere]">
@@ -467,6 +467,7 @@ export function Cofanetti({
   const [contentQuery, setContentQuery] = useState("");
   const [seen, setSeen] = useState<Seen | null>(null);
   const [pieceSearch, setPieceSearch] = useState("");
+  const ordered = useMemo(() => [...sets].sort((a, b) => b.year - a.year || a.title.localeCompare(b.title, "it")), [sets]);
   const seeToken = useRef(0);
 
   /** Foto nuova nel modulo: chiedo al server che cosa c'è e compilo da solo titolo, anno, pezzi e miniature. */
@@ -1116,10 +1117,13 @@ export function Cofanetti({
             </button>
           </li>
         ) : null}
-        {sets.map((set) => {
+        {ordered.map((set, index) => {
           const pieces = set.freePieces ?? [];
+          // Dal più recente al più vecchio: l'anno fa da intestazione al primo cofanetto di ogni annata.
+          const sameYear = ordered.filter((row) => row.year === set.year).length;
+          const head = index === 0 || ordered[index - 1].year !== set.year ? `${set.year}${sameYear > 1 ? ` · ${sameYear} cofanetti` : ""}` : undefined;
           return (
-            <li key={set.id} className={"set-card mt-3 rounded-3xl p-4" + (openId === set.id ? " set-card-open" : "")}>
+            <li key={set.id} data-year-head={head} className={"set-card mt-3 rounded-3xl p-4" + (openId === set.id ? " set-card-open" : "")}>
               <button type="button" className="w-full text-left" aria-expanded={openId === set.id} onClick={() => setOpenId(openId === set.id ? null : set.id)}>
                 <div className="flex items-center gap-2 text-[13px]">
                   <span className="rounded-full bg-gold/15 px-2.5 py-1 font-medium text-gold">{SET_KINDS.find((kind) => kind.id === set.kind)?.label}</span>
@@ -1129,7 +1133,7 @@ export function Cofanetti({
                   </span>
                   <ChevronDown className={"size-5 shrink-0 text-muted transition-transform " + (openId === set.id ? "rotate-180" : "")} aria-hidden="true" />
                 </div>
-                <h3 className="mt-2.5 line-clamp-2 font-display text-[19px] leading-snug">{set.title}</h3>
+                <h3 className="mt-2.5 line-clamp-2 font-display text-[21px] leading-snug">{set.title}</h3>
                 <div className="mt-3 flex items-end justify-between gap-3">
                   {(() => {
                     const faces = [
@@ -1141,7 +1145,7 @@ export function Cofanetti({
                     return (
                       <div className="flex min-w-0 items-center">
                         {faces.slice(0, 5).map((face, index) => (
-                          <img key={face.key} src={face.src} alt="" loading="lazy" className={"set-coin size-11 shrink-0 rounded-full bg-cream object-cover" + (index > 0 ? " -ml-3.5" : "")} style={{ zIndex: 5 - index }} />
+                          <img key={face.key} src={face.src} alt="" loading="lazy" className={"set-coin size-[52px] shrink-0 rounded-full bg-cream object-cover" + (index > 0 ? " -ml-4" : "")} style={{ zIndex: 5 - index }} />
                         ))}
                         <span className={"text-[13px] whitespace-nowrap text-muted tabular-nums" + (faces.length > 0 ? " ml-2.5" : "")}>
                           {count} {count === 1 ? "pezzo" : "pezzi"}
