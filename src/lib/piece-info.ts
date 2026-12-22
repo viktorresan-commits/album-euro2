@@ -154,7 +154,7 @@ export function bestPage<T extends { title: string; text: string }>(found: T[]):
  * Cerca la voce e ne legge inizio e scheda tecnica. Per una moneta nota prova prima le voci che parlano proprio di lei;
  * poi la ricerca libera, in italiano e in inglese. `pick` sceglie una voce precisa tra quelle proposte.
  */
-export async function lookupInfo(query: string, pick?: { title: string; lang: "it" | "en" }, preferred: ["it" | "en", string][] = []): Promise<PieceInfo | null> {
+export async function lookupInfo(query: string, pick?: { title: string; lang: "it" | "en" }, preferred: ["it" | "en", string][] = [], strict = false): Promise<PieceInfo | null> {
   const date = new Date().toISOString().slice(0, 10);
   const exact = pick ? [[pick.lang, pick.title] as ["it" | "en", string]] : preferred;
   for (const [lang, title] of exact) {
@@ -168,6 +168,8 @@ export async function lookupInfo(query: string, pick?: { title: string; lang: "i
     if (!page) continue;
     return { title: page.title, url: page.url, text: page.text.slice(0, 600), rows: await boxRows(lang, page.title), lang, date, others: found.filter((row) => row.title !== page.title).map((row) => ({ title: row.title, lang })) };
   }
+  // Solo la voce indicata: se non c'è, meglio nessuna scheda che una cercata per nome.
+  if (strict) return null;
   for (const lang of ["it", "en"] as const) {
     const found = parseWikiSearch(await json(wikiSearchUrl(lang, query)));
     // Meglio nessuna scheda che la biografia di chi è ritratto sulla moneta.
