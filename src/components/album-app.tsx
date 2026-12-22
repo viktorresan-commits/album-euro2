@@ -1083,7 +1083,10 @@ function Catalog({ head, top, coins, holdings, query, setQuery, year, country, b
 								items.push(
 									<li key={coin.id} className="coin-case min-w-0" data-owned={owned ? "1" : "0"}>
 										<button type="button" className="coin-case-main" aria-label={`Apri ${coin.title}`} onClick={() => onOpen(coin.id)}>
-											<span className="block truncate pr-[84px] text-[12px] leading-[22px] text-muted">{coin.country} <span className="tabular-nums">{coin.year}</span></span>
+											<span className="flex items-center gap-1.5 pr-[84px] text-[12.5px] leading-[22px] text-muted">
+											{coin.code && !coin.medal ? <Flag code={coin.code} className="h-3.5 w-5 shrink-0" /> : <span className="min-w-0 truncate">{coin.country}</span>}
+											<span className="shrink-0 font-semibold tabular-nums text-cream">{coin.year}</span>
+										</span>
 											<span className="mt-0.5 line-clamp-2 min-h-[2.5em] text-[14px] leading-tight font-semibold text-cream">{coin.title}</span>
 											<span className="coin-spot">
 												<img className="case-art" src="/piedistallo-oro.webp" alt="" aria-hidden="true" draggable={false} loading="lazy" />
