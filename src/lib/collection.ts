@@ -404,11 +404,10 @@ export const useCollection = create<CollectionState>()(
       setGrade: (id, grade) =>
         set((s) => {
           const cur = s.holdings[id] ?? blank();
-          // Lo stato unico vale per tutti i pezzi: la divisione per stato si azzera, tranne i pezzi con errore.
-          const kept = cleanSplit(cur.split ? { ...cur.split, fdc: 0 } : null, cur.qty);
+          // Lo stato unico vale per tutti i pezzi: la divisione per stato si azzera del tutto.
           const { split: _old, ...rest } = cur;
           void _old;
-          return { holdings: write(s.holdings, id, { ...rest, grade, ...(kept ? { split: kept } : {}) }) };
+          return { holdings: write(s.holdings, id, { ...rest, grade }) };
         }),
       setSplit: (id, split) =>
         set((s) => {

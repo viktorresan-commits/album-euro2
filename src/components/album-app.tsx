@@ -1277,7 +1277,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 								<legend className="sr-only">Stato di conservazione</legend>
 								<div className={"grid gap-1.5 " + (grades.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
 									{grades.map((g) => {
-										const active = qty > 0 && (g.id === "fdc" ? states.fdc === qty && holding.grade !== "fs" : g.id === "circolata" ? holding.grade === "circolata" && states.circolate === qty : holding.grade === g.id);
+										const active = qty > 0 && (g.id === "fdc" ? states.fdc === qty && holding.grade !== "fs" : g.id === "circolata" ? states.circolate === qty : holding.grade === g.id);
 										return (
 											<button
 												key={g.id}
@@ -1286,11 +1286,11 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 												className={"min-h-12 rounded-xl px-1 text-[13px] leading-tight font-medium ring-1 " + (active ? "bg-gold text-ink ring-gold" : "bg-ink text-cream ring-line")}
 												onClick={() => {
 													if (qty < 1) onQty(coin.id, 1);
-													onGrade(coin.id, active ? null : g.id);
+													onGrade(coin.id, active && g.id !== "circolata" ? null : g.id);
 												}}
 											>
 												<span className="block">{g.label}</span>
-												{coin.medal ? null : <span className={"block text-xs font-normal tabular-nums " + (active ? "text-ink/75" : "text-muted")}>{formatEUR(gradeUnit(coin, g.id))}</span>}
+												{coin.medal ? null : <span className={"block text-xs font-normal tabular-nums " + (active ? "text-ink/75" : "text-muted")}>{formatEUR(qty > 0 && g.id !== "fs" ? quotedUnit(coin, { ...holding, split: undefined, grade: g.id }, g.id).price : gradeUnit(coin, g.id))}</span>}
 											</button>
 										);
 									})}
@@ -1298,13 +1298,21 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 							</fieldset>
 							{qty < 1 || coin.medal ? null : (
 								<div className="mt-3 rounded-2xl bg-ink/45 p-3 ring-1 ring-line" data-split="1">
-									<p className="text-[13px] font-medium text-cream">I tuoi {qty === 1 ? "pezzo" : `${qty} pezzi`}, uno per uno</p>
+									<p className="text-[13px] font-medium text-cream">{qty === 1 ? "Il tuo pezzo" : `I tuoi ${qty} pezzi, uno per uno`}</p>
 									<ul className="mt-2 space-y-2 text-sm">
 										<li className="flex items-center justify-between gap-2">
 											<span>
 												Circolate <span className="text-xs text-muted tabular-nums">· {formatEUR(worn)} l'una</span>
 											</span>
-											<span className="min-w-8 text-center font-display text-lg tabular-nums" data-count="circolate">{states.circolate}</span>
+											<span className="flex shrink-0 items-center gap-1.5">
+												<button type="button" aria-label="Una in meno: Circolate" disabled={states.circolate < 1} className="grid size-10 place-items-center rounded-full bg-ink text-lg ring-1 ring-line disabled:opacity-40" onClick={() => writeSplit({ fdc: states.fdc + 1 })}>
+													−
+												</button>
+												<span className="min-w-8 text-center font-display text-lg tabular-nums" data-count="circolate">{states.circolate}</span>
+												<button type="button" aria-label="Una in più: Circolate" disabled={states.fdc + states.errori < 1} className="grid size-10 place-items-center rounded-full bg-gold text-lg text-ink disabled:opacity-40" onClick={() => writeSplit(states.fdc > 0 ? { fdc: states.fdc - 1 } : { errori: states.errori - 1 })}>
+													+
+												</button>
+											</span>
 										</li>
 										{[
 											["fdc", "Fior di conio", states.fdc, formatEUR(quotedUnit(coin, { ...holding, split: undefined, grade: "fdc" }, "fdc").price) + " l'una"],
@@ -1338,7 +1346,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 											</label>
 										</div>
 									) : null}
-									<p className="mt-2 text-xs leading-relaxed text-muted">Sposta un pezzo da «circolate» con il +. Un errore di conio non ha un prezzo di listino: finché non scrivi il valore conta come una circolata.</p>
+									<p className="mt-2 text-xs leading-relaxed text-muted">Ogni + prende un pezzo da un altro gruppo; i due pulsanti sopra mettono tutti i pezzi nello stesso stato. Un errore di conio non ha un prezzo di listino: finché non scrivi il valore conta come una circolata.</p>
 								</div>
 							)}
 						</div>
