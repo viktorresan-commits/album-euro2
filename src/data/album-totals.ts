@@ -83,9 +83,14 @@ export function metalFloor(piece: FreePiece, metal: MetalBook): number | null {
   return Math.round(weight * (fineness / 1000) * quote.price * 100) / 100;
 }
 
+/** Così comincia la fonte dei prezzi letti dalle quotazioni di mercato delle monete d'oro. */
+export const MARKET_SOURCE = "Confinvest";
+
 export function freePieceValue(piece: FreePiece, metal: MetalBook): number | null {
   const floor = metalFloor(piece, metal);
   const qty = piece.qty > 0 ? piece.qty : 1;
+  // Quotazione di mercato del giorno (denaro): è il prezzo vero, anche quando è poco sotto il valore del solo oro.
+  if (piece.value != null && piece.valueSource.startsWith(MARKET_SOURCE)) return Math.round(piece.value * qty * 100) / 100;
   if (piece.value != null && floor != null) return Math.round(Math.max(piece.value, floor) * qty * 100) / 100;
   if (piece.value != null) return Math.round(piece.value * qty * 100) / 100;
   if (floor != null) return Math.round(floor * qty * 100) / 100;

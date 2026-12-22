@@ -1,3 +1,4 @@
+import { bullionQuotes, bullionRowFor } from "@/lib/bullion-quotes";
 import { goldSeries } from "@/data/gold-history";
 import { gramsFrom, infoQuery, lookupInfo } from "@/lib/piece-info";
 import { useMetalAuto } from "@/lib/use-metal-auto";
@@ -8,6 +9,7 @@ import { ORDINARY_FACES } from "@/data/ordinarie";
 import {
   contentValue,
   freePieceValue,
+  MARKET_SOURCE,
   metalFloor,
   setContribution,
   type MetalBook,
@@ -274,6 +276,8 @@ const SEEN_ERRORS: Record<string, string> = {
   nessuna: "Nella foto non riconosco monete o medaglie. Prova con una foto più vicina e nitida.",
 };
 
+let bullionAsked = false;
+
 /** Grammi di oro fino dentro un cofanetto fatto solo di monete d'oro; zero se c'è altro. */
 function goldGrams(set: { contents: string[]; freePieces?: FreePiece[] }): number {
   const pieces = set.freePieces ?? [];
@@ -294,7 +298,12 @@ function goldGrams(set: { contents: string[]; freePieces?: FreePiece[] }): numbe
 function seriesOf(set: CoinSet, metal: MetalBook) {
   const grams = goldGrams(set);
   if (grams <= 0) return setSeriesPoints(set);
-  return setSeriesPoints({ paid: set.paid, boughtAt: set.boughtAt, history: goldSeries(grams, Math.min(set.year > 0 ? set.year : 9999, ...[set.title, ...(set.freePieces ?? []).map((piece) => piece.description)].flatMap((text) => (text.match(/\b(1[5-9]\d{2}|20\d{2})\b/g) ?? []).map(Number))), metal.oro).map((row) => ({ date: row.date, price: row.price, source: row.source })) });
+  const rows = goldSeries(grams, Math.min(set.year > 0 ? set.year : 9999, ...[set.title, ...(set.freePieces ?? []).map((piece) => piece.description)].flatMap((text) => (text.match(/\b(1[5-9]\d{2}|20\d{2})\b/g) ?? []).map(Number))), metal.oro).map((row) => ({ date: row.date, price: row.price, source: row.source }));
+  // L'ultimo punto è il valore che vedi in alto: la quotazione di mercato di oggi, se c'è, altrimenti l'oro di oggi.
+  const now = (set.freePieces ?? []).reduce((sum, piece) => sum + (freePieceValue(piece, metal) ?? 0), 0);
+  const quoted = (set.freePieces ?? []).some((piece) => piece.valueSource.startsWith(MARKET_SOURCE));
+  if (rows.length > 0 && now > 0 && quoted) rows[rows.length - 1] = { ...rows[rows.length - 1], price: Math.round(now * 100) / 100, source: "quotazione di oggi" };
+  return setSeriesPoints({ paid: set.paid, boughtAt: set.boughtAt, history: rows });
 }
 
 /** Scheda letta online: la cerca da sola la prima volta che apri il pezzo, poi resta salvata. */
@@ -351,7 +360,7 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
             <a href={info.url} target="_blank" rel="noreferrer" className="text-gold underline underline-offset-4">
               Wikipedia{info.lang === "en" ? " in inglese" : ""}
             </a>
-            , letta il {info.date.split("-").reverse().join("/")}. Parla del tipo di moneta, non del tuo esemplare: controlla che sia la voce giusta.
+            , {info.date.split("-").reverse().join("/")}
           </p>
           {info.others.length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-2">
@@ -590,6 +599,35 @@ export function Cofanetti({
   autoNew?: number;
 }) {
   useMetalAuto();
+  // Monete d'oro da investimento: una volta al giorno prendono la quotazione di mercato (denaro) al posto del solo metallo.
+  useEffect(() => {
+    if (bullionAsked) return;
+    bullionAsked = true;
+    bullionQuotes()
+      .then((quotes) => {
+        if (!quotes.ok) return;
+        for (const set of useCollection.getState().sets ?? []) {
+          const list = set.freePieces ?? [];
+          let changed = false;
+          const next = list.map((piece) => {
+            if (piece.value != null && !piece.valueSource.startsWith(MARKET_SOURCE)) return piece;
+            if (piece.valueDate === quotes.date && piece.valueSource.startsWith(MARKET_SOURCE)) return piece;
+            const inText = `${piece.description} ${set.title}`.match(/\b(1[5-9]\d{2}|20\d{2})\b/);
+            const row = bullionRowFor(`${piece.description} ${list.length === 1 ? set.title : ""}`, inText ? Number(inText[1]) : set.year > 0 ? set.year : null, quotes.rows);
+            if (!row) return piece;
+            changed = true;
+            return { ...piece, value: row.bid, valueDate: quotes.date, valueSource: `${MARKET_SOURCE}, denaro (lettera ${formatEUR(row.ask)})` };
+          });
+          if (!changed) continue;
+          const { id, ...rest } = set;
+          onUpdate(id, { ...rest, freePieces: next });
+        }
+      })
+      .catch(() => {
+        bullionAsked = false;
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta per apertura dell'app
+  }, []);
   const metal = bookOf(useCollection((s) => s.metal));
   const holdings = useCollection((s) => s.holdings);
   const setQty = useCollection((s) => s.setQty);
@@ -1229,9 +1267,7 @@ export function Cofanetti({
             </button>
           </fieldset>
           {bullionOnly(draft) ? (
-          <p className="mt-3 rounded-2xl p-3 text-sm leading-relaxed text-cream ring-1 ring-line" data-bullion="1">
-            Monete d'oro da investimento: il valore è quello del metallo, col prezzo dell'oro di oggi (si aggiorna da solo). Non cerco nei negozi, dove sotto lo stesso nome escono fondi specchio e annate rare da migliaia di euro. Se la tua è un'annata rara, scrivi il prezzo in «Vale secondo me».
-          </p>
+          <span data-bullion="1" />
           ) : (
           <AutoPrices
             subject={{ kind: draft.kind, country: draft.country, year: draft.year, title: draft.title, extras: seen?.guess?.extras ?? "", search: pieceSearch }}
@@ -1394,8 +1430,10 @@ export function Cofanetti({
                             {worth == null ? "non calcolabile" : formatEUR(worth)}
                           </span>
                         </span>
-                        {floor != null ? (
-                          <span className="block text-xs text-muted">metallo {formatEUR(floor)}</span>
+                        {floor != null || piece.valueSource ? (
+                          <span className="block text-xs text-muted">
+                            {[piece.valueSource ? `${piece.valueSource}${piece.valueDate ? `, ${piece.valueDate.split("-").reverse().join("/")}` : ""}` : "", floor != null ? `valore del solo metallo ${formatEUR(floor)}` : ""].filter(Boolean).join(" · ")}
+                          </span>
                         ) : null}
                       </li>
                     );
@@ -1438,9 +1476,7 @@ export function Cofanetti({
                 })()}
               <PriceChart points={seriesOf(set, metal)} />
               {bullionOnly(set) ? (
-              <p className="mt-3 rounded-2xl p-3 text-sm leading-relaxed text-cream ring-1 ring-line" data-bullion="1">
-            Monete d'oro da investimento: il valore è quello del metallo, col prezzo dell'oro di oggi (si aggiorna da solo). Non cerco nei negozi, dove sotto lo stesso nome escono fondi specchio e annate rare da migliaia di euro. Se la tua è un'annata rara, scrivi il prezzo in «Vale secondo me». Il grafico qui sopra è il valore del suo oro anno per anno, dal 1999 (prima l'euro non esisteva) a oggi.
-          </p>
+              <span data-bullion="1" />
               ) : (
               <AutoPrices
                 label="Cerca i prezzi online dalla descrizione"
