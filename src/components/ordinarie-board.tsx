@@ -112,7 +112,7 @@ export function OrdinaryBoard({
                   {(best.cat as OrdinaryCat).mintage ? ` (${shortMintage((best.cat as OrdinaryCat).mintage as number)} pezzi)` : ""}.
                 </p>
               ) : (
-                <p className="mt-2 text-xs leading-relaxed text-muted">Valore di catalogo e tiratura di questa faccia non ancora letti.</p>
+                <p className="mt-2 text-xs leading-relaxed text-muted">{face.code === "DE" ? "La Germania conia in cinque zecche (A, D, F, G, J), ognuna con il suo valore: non le ho ancora lette." : "Valore di catalogo e tiratura di questa faccia non sono nel catalogo che ho letto."}</p>
               )}
               <p className="mt-1 text-xs leading-relaxed text-muted">{face.note}</p>
               {face.designer ? <p className="mt-1 text-xs text-muted-2">Disegnatore: {face.designer}</p> : null}
@@ -142,7 +142,7 @@ export function OrdinaryBoard({
                             {cat ? formatEUR(cat.price) : "—"}
                           </span>
                           <span className="block text-[10.5px] leading-tight text-muted tabular-nums">
-                            {setOnly ? "solo cofanetto" : cat?.mintage ? `${shortMintage(cat.mintage)} pezzi` : cat ? "tiratura non nota" : "non letto"}
+                            {setOnly ? "solo cofanetto" : cat?.mintage ? `${shortMintage(cat.mintage)} pezzi` : cat ? "tiratura non nota" : face.code === "DE" ? "5 zecche, non letto" : "non in catalogo"}
                           </span>
                         </button>
                         {on ? (
