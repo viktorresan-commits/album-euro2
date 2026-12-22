@@ -1,0 +1,49 @@
+import type { MetalKind } from "./collection.ts";
+
+/**
+ * Monete da investimento e pezzi d'argento molto diffusi: peso e titolo sono fissati per legge dal tipo,
+ * quindi basta il nome per compilarli. Servono a calcolare il valore del metallo anche quando la foto non viene letta.
+ * `search` sono le parole con cui i negozi tedeschi le elencano. L'ordine conta: prima i nomi più specifici.
+ */
+export type KnownPiece = { name: string; metal: MetalKind; weight: number; fineness: number; search: string };
+
+const TABLE: [RegExp, KnownPiece][] = [
+  [/mezza\s+sterlina|half\s+sovereign|1\/2\s+sterlina/i, { name: "Mezza sterlina", metal: "oro", weight: 3.994, fineness: 916.7, search: "Half Sovereign Gold" }],
+  [/\bsterlin[ae]\b|\bsovereign\b|\bsovrana\b/i, { name: "Sterlina", metal: "oro", weight: 7.988, fineness: 916.7, search: "Sovereign Gold" }],
+  [/mezzo\s+marengo|10\s+(lire|franchi|francs)\b.*\boro\b|\boro\b.*10\s+(lire|franchi|francs)\b/i, { name: "Mezzo marengo", metal: "oro", weight: 3.2258, fineness: 900, search: "10 Francs Gold" }],
+  [/\bmarengo\b|napoleone\s+d'?oro|20\s+(lire|franchi|francs)\b.*\boro\b|\boro\b.*20\s+(lire|franchi|francs)\b|\bvreneli\b/i, { name: "Marengo (20 lire o franchi)", metal: "oro", weight: 6.4516, fineness: 900, search: "20 Francs Gold" }],
+  [/1\/2.*kr[uü]gerrand|kr[uü]gerrand.*1\/2|mezzo\s+kr[uü]gerrand/i, { name: "Krugerrand ½ oncia", metal: "oro", weight: 16.965, fineness: 916.7, search: "Krügerrand 1/2 Unze Gold" }],
+  [/1\/4.*kr[uü]gerrand|kr[uü]gerrand.*1\/4/i, { name: "Krugerrand ¼ oncia", metal: "oro", weight: 8.482, fineness: 916.7, search: "Krügerrand 1/4 Unze Gold" }],
+  [/1\/10.*kr[uü]gerrand|kr[uü]gerrand.*1\/10/i, { name: "Krugerrand 1/10 oncia", metal: "oro", weight: 3.393, fineness: 916.7, search: "Krügerrand 1/10 Unze Gold" }],
+  [/kr[uü]gerrand/i, { name: "Krugerrand 1 oncia", metal: "oro", weight: 33.93, fineness: 916.7, search: "Krügerrand 1 Unze Gold" }],
+  [/50\s+pesos/i, { name: "50 pesos Messico", metal: "oro", weight: 41.666, fineness: 900, search: "50 Pesos Mexiko Gold" }],
+  [/20\s+(dollari|dollars)|double\s+eagle|saint[- ]gaudens|liberty\s+head\s+20/i, { name: "20 dollari USA", metal: "oro", weight: 33.436, fineness: 900, search: "20 Dollars Gold USA" }],
+  [/4\s+ducati/i, { name: "4 ducati Austria", metal: "oro", weight: 13.9636, fineness: 986, search: "4 Dukaten Gold Österreich" }],
+  [/\bducato\b|1\s+ducato|\bdukat\b/i, { name: "Ducato Austria", metal: "oro", weight: 3.4909, fineness: 986, search: "1 Dukat Gold Österreich" }],
+  [/100\s+corone/i, { name: "100 corone Austria", metal: "oro", weight: 33.875, fineness: 900, search: "100 Kronen Gold Österreich" }],
+  [/20\s+corone/i, { name: "20 corone Austria", metal: "oro", weight: 6.775, fineness: 900, search: "20 Kronen Gold Österreich" }],
+  [/20\s+(marchi|mark)\b/i, { name: "20 marchi Germania", metal: "oro", weight: 7.965, fineness: 900, search: "20 Mark Gold Kaiserreich" }],
+  [/10\s+(fiorini|gulden)/i, { name: "10 fiorini Paesi Bassi", metal: "oro", weight: 6.729, fineness: 900, search: "10 Gulden Gold Niederlande" }],
+  [/filarmonica|philharmoni|maple\s+leaf|\bbuffalo\b|kangaroo|canguro|britannia\b.*\boro\b/i, { name: "Oncia d'oro puro", metal: "oro", weight: 31.103, fineness: 999.9, search: "1 Unze Gold" }],
+  [/american\s+eagle.*\boro\b|gold\s+eagle/i, { name: "American Eagle 1 oncia", metal: "oro", weight: 33.931, fineness: 916.7, search: "American Eagle 1 Unze Gold" }],
+  [/500\s+lire.*(caravell|argento|dante|unit[aà]|centenario)|caravell/i, { name: "500 lire d'argento", metal: "argento", weight: 11, fineness: 835, search: "Italien 500 Lire Silber" }],
+  [/1000\s+lire.*(roma\s+capitale|1970|argento)/i, { name: "1000 lire d'argento", metal: "argento", weight: 14.6, fineness: 835, search: "Italien 1000 Lire Silber" }],
+  [/\bscudo\b|5\s+lire.*(18[6-9]\d|vittorio\s+emanuele\s+ii|umberto)/i, { name: "5 lire (scudo) d'argento", metal: "argento", weight: 25, fineness: 900, search: "Italien 5 Lire Silber" }],
+  [/tallero.*maria\s+teresa|maria\s+theresi/i, { name: "Tallero di Maria Teresa", metal: "argento", weight: 28.0668, fineness: 833, search: "Maria Theresien Taler" }],
+  [/morgan|peace\s+dollar|dollaro\s+(morgan|peace)/i, { name: "Dollaro d'argento USA", metal: "argento", weight: 26.73, fineness: 900, search: "Morgan Dollar Silber" }],
+];
+
+export function knownPiece(text: string): KnownPiece | null {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length < 4) return null;
+  for (const [pattern, piece] of TABLE) if (pattern.test(clean)) return piece;
+  return null;
+}
+
+/** Compila solo ciò che manca: peso e titolo, e il metallo se non è ancora scelto. Non tocca quello che hai scritto tu. */
+export function fillKnown<T extends { description: string; metal: MetalKind; weight: number | null; fineness: number | null }>(piece: T): T {
+  const known = knownPiece(piece.description);
+  if (!known) return piece;
+  if (piece.weight != null && piece.fineness != null) return piece;
+  return { ...piece, metal: known.metal, weight: piece.weight ?? known.weight, fineness: piece.fineness ?? known.fineness };
+}

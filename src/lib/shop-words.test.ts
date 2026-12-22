@@ -44,3 +44,8 @@ test("negozio italiano: parole, indirizzo e righe della ricerca", () => {
   assert.equal(rows[0].url, "https://www.numismaticavaresina.it/5-lire/71525/vera.html");
   assert.equal(parseVaresina(html, null).length, 2);
 });
+
+test("le monete d'oro note si cercano col loro nome", () => {
+  assert.equal(shopSearchWords({ title: "Sterlina Giorgio V", year: 1911 }), "Sovereign Gold 1911");
+  assert.equal(shopSearchWords({ title: "Sterline", pieces: ["Sterlina Elisabetta II 1957"] }), "Sovereign Gold 1957");
+});

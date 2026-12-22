@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fillKnown, knownPiece } from "./known-pieces.ts";
+
+test("i pezzi noti si riconoscono dal nome", () => {
+  assert.equal(knownPiece("Sterlina Giorgio V")?.weight, 7.988);
+  assert.equal(knownPiece("1915 George V Gold Full Sovereign, London Mint")?.fineness, 916.7);
+  assert.equal(knownPiece("Mezza sterlina Elisabetta II")?.weight, 3.994);
+  assert.equal(knownPiece("Marengo Vittorio Emanuele II 1863")?.weight, 6.4516);
+  assert.equal(knownPiece('500 Lire "Caravelle" 1958')?.metal, "argento");
+  assert.equal(knownPiece("Krugerrand 1/4 oz 1982")?.weight, 8.482);
+  assert.equal(knownPiece("2 euro Italia 2007"), null);
+  assert.equal(knownPiece("oro"), null);
+});
+
+test("fillKnown compila solo quello che manca", () => {
+  const blank = { description: "Sterlina Giorgio V 1911", metal: "altro" as const, weight: null, fineness: null };
+  assert.deepEqual(fillKnown(blank), { ...blank, metal: "oro", weight: 7.988, fineness: 916.7 });
+  const mine = { description: "Sterlina", metal: "oro" as const, weight: 7.9, fineness: 916 };
+  assert.equal(fillKnown(mine), mine);
+  const other = { description: "Medaglia del Giubileo", metal: "altro" as const, weight: null, fineness: null };
+  assert.equal(fillKnown(other), other);
+});
+
+import { gramPrice } from "./metal-prices.ts";
+
+test("prezzo del metallo: dall'oncia in euro al grammo", () => {
+  assert.equal(gramPrice({ currency: "EUR", price: 3357.78415 }), 107.955);
+  assert.equal(gramPrice({ currency: "USD", price: 3592 }), null);
+  assert.equal(gramPrice({ currency: "EUR", price: 0 }), null);
+  assert.equal(gramPrice(null), null);
+});
+
+import { metalFloor } from "../data/album-totals.ts";
+
+test("una sterlina salvata senza peso vale comunque il suo oro", () => {
+  const piece = { id: "p", description: "Sterlina Giorgio V", face: null, metal: "altro" as const, weight: null, fineness: null, qty: 1, value: null, valueDate: "", valueSource: "" };
+  assert.equal(metalFloor(piece, { argento: null, oro: { price: 100, date: "2026-12-22" } }), 732.26);
+  assert.equal(metalFloor({ ...piece, description: "Medaglia" }, { argento: null, oro: { price: 100, date: "2026-12-22" } }), null);
+});

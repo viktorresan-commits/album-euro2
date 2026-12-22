@@ -1,3 +1,5 @@
+import { useMetalAuto } from "@/lib/use-metal-auto";
+import { fillKnown, knownPiece } from "@/lib/known-pieces";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COINS } from "@/data/coins";
 import { ORDINARY_FACES } from "@/data/ordinarie";
@@ -249,13 +251,15 @@ function pieceFromSeen(seen: SeenPiece, thumb: string | undefined): FreePiece {
   const euro = /euro|€/i.test(seen.face) ? Number(seen.face.replace(",", ".").match(/[\d.]+/)?.[0] ?? "") : NaN;
   const said = seen.description.toLowerCase();
   const extra = [seen.face && !said.includes(seen.face.toLowerCase()) ? seen.face : "", seen.year && !said.includes(String(seen.year)) ? String(seen.year) : ""].filter(Boolean).join(", ");
+  // Per sterline, marenghi e simili peso e titolo sono quelli fissati dal tipo, non quelli detti dal modello.
+  const known = knownPiece(seen.description);
   return {
     ...blankPiece(),
     description: extra ? `${seen.description} (${extra})` : seen.description,
     face: Number.isFinite(euro) && euro > 0 ? euro : null,
-    metal: seen.metal,
-    weight: seen.weight,
-    fineness: seen.fineness,
+    metal: known?.metal ?? seen.metal,
+    weight: known?.weight ?? seen.weight,
+    fineness: known?.fineness ?? seen.fineness,
     qty: seen.qty,
     ...(thumb ? { thumb } : {}),
   };
@@ -266,6 +270,12 @@ const SEEN_ERRORS: Record<string, string> = {
   spento: "Il riconoscimento automatico non è attivo su questa copia dell'app. Qui sotto puoi ritagliare le monete dalla foto e scrivere i dati a mano.",
   nessuna: "Nella foto non riconosco monete o medaglie. Prova con una foto più vicina e nitida.",
 };
+
+/** Dentro ci sono solo monete d'oro da investimento note (sterline, marenghi…): vale il metallo, non gli annunci. */
+function bullionOnly(set: { contents: string[]; freePieces?: FreePiece[] }): boolean {
+  const pieces = set.freePieces ?? [];
+  return set.contents.length === 0 && pieces.length > 0 && pieces.every((piece) => knownPiece(piece.description)?.metal === "oro");
+}
 
 /** Tutti i pezzi liberi sono la stessa moneta: uno solo, oppure più righe con la stessa descrizione (anche vuota). */
 function samePieces(pieces: FreePiece[]): boolean {
@@ -410,7 +420,7 @@ function MetalPrices() {
     <details className="mt-4 rounded-3xl bg-surface p-4 ring-1 ring-line">
       <summary className="cursor-pointer text-sm font-medium">Prezzo al grammo</summary>
       <p className="mt-1 text-xs text-muted">
-        Vale per i pezzi in argento o oro. Senza data non salvo il prezzo.
+        Vale per i pezzi in argento o oro. Si aggiorna da solo una volta al giorno (fonte gold-api.com); puoi correggerlo a mano.
       </p>
       {(["argento", "oro"] as const).map((kind) => (
         <div key={kind} className="mt-3 grid grid-cols-2 gap-2">
@@ -464,6 +474,7 @@ export function Cofanetti({
   /** Sale di uno quando il + chiede un cofanetto nuovo: apre subito la bozza. */
   autoNew?: number;
 }) {
+  useMetalAuto();
   const metal = bookOf(useCollection((s) => s.metal));
   const holdings = useCollection((s) => s.holdings);
   const setQty = useCollection((s) => s.setQty);
@@ -479,7 +490,9 @@ export function Cofanetti({
   const seeToken = useRef(0);
 
   /** Foto nuova nel modulo: chiedo al server che cosa c'è e compilo da solo titolo, anno, pezzi e miniature. */
+  const lastShot = useRef<{ big: string; small: string } | null>(null);
   async function recognise(big: string, small: string) {
+    lastShot.current = { big, small };
     const mine = ++seeToken.current;
     setSeen({ state: "busy", text: "Guardo la foto e riconosco i pezzi…" });
     try {
@@ -676,6 +689,11 @@ export function Cofanetti({
             <p className={`mt-2 rounded-2xl p-3 text-sm ring-1 ${seen.state === "error" ? "text-[#ff9a8a] ring-[#ff9a8a]/40" : "text-cream ring-line"}`} role="status" data-seen={seen.state}>
               {seen.state === "ok" ? <span className="block text-[11px] tracking-[0.16em] text-gold uppercase">Ho riconosciuto</span> : null}
               {seen.text}
+              {seen.state === "error" && lastShot.current ? (
+                <button type="button" className="mt-2 block min-h-11 rounded-full px-4 text-sm font-medium text-gold ring-1 ring-gold/60" onClick={() => lastShot.current && recognise(lastShot.current.big, lastShot.current.small)}>
+                  Riprova il riconoscimento
+                </button>
+              ) : null}
               {seen.state === "ok" ? (
                 <span className="mt-1 block text-xs text-muted">
                   {seen.guess?.kind === "serie"
@@ -950,10 +968,19 @@ export function Cofanetti({
                       <input
                         id={`cf-pz-desc-${piece.id}`}
                         value={piece.description}
-                        onChange={(event) => patchPiece(piece.id, { description: event.target.value })}
+                        onChange={(event) => {
+                          // Se il nome è di una moneta nota (sterlina, marengo…), peso, titolo e metallo si compilano da soli.
+                          const next = fillKnown({ ...piece, description: event.target.value });
+                          patchPiece(piece.id, { description: next.description, metal: next.metal, weight: next.weight, fineness: next.fineness });
+                        }}
                         className={control}
                       />
                     </label>
+                    {knownPiece(piece.description) ? (
+                      <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                        Riconosciuta dal nome: {knownPiece(piece.description)?.name}. Peso e titolo sono quelli del tipo; il valore qui sotto è quello del metallo al prezzo di oggi.
+                      </p>
+                    ) : null}
                     <div className="mt-3 grid grid-cols-2 gap-2">
                       <label className="block text-sm font-medium" htmlFor={`cf-pz-face-${piece.id}`}>
                         Valore facciale
@@ -1086,6 +1113,11 @@ export function Cofanetti({
               Aggiungi pezzo libero
             </button>
           </fieldset>
+          {bullionOnly(draft) ? (
+          <p className="mt-3 rounded-2xl p-3 text-sm leading-relaxed text-cream ring-1 ring-line" data-bullion="1">
+            Monete d'oro da investimento: il valore è quello del metallo, col prezzo dell'oro di oggi (si aggiorna da solo). Non cerco nei negozi, dove sotto lo stesso nome escono fondi specchio e annate rare da migliaia di euro. Se la tua è un'annata rara, scrivi il prezzo in «Vale secondo me».
+          </p>
+          ) : (
           <AutoPrices
             subject={{ kind: draft.kind, country: draft.country, year: draft.year, title: draft.title, extras: seen?.guess?.extras ?? "", search: pieceSearch }}
             run={formRun}
@@ -1093,6 +1125,7 @@ export function Cofanetti({
             autoUse
             onUse={(found) => setDraft((prev) => withFound(prev, found))}
           />
+          )}
           <div className="mt-4 rounded-2xl bg-raised p-3 ring-1 ring-line">
             <SetFigures set={preview} byId={byId} metal={metal} />
           </div>
@@ -1273,6 +1306,11 @@ export function Cofanetti({
                   );
                 })()}
               <PriceChart points={setSeriesPoints(set)} />
+              {bullionOnly(set) ? (
+              <p className="mt-3 rounded-2xl p-3 text-sm leading-relaxed text-cream ring-1 ring-line" data-bullion="1">
+            Monete d'oro da investimento: il valore è quello del metallo, col prezzo dell'oro di oggi (si aggiorna da solo). Non cerco nei negozi, dove sotto lo stesso nome escono fondi specchio e annate rare da migliaia di euro. Se la tua è un'annata rara, scrivi il prezzo in «Vale secondo me».
+          </p>
+              ) : (
               <AutoPrices
                 label="Cerca i prezzi online dalla descrizione"
                 subject={{ kind: set.kind, country: set.country, year: set.year, title: set.title, search: set.contents.length === 0 ? shopSearchWords({ title: set.title, country: set.country, year: set.year, pieces: pieces.map((piece) => piece.description) }) : "" }}
@@ -1297,6 +1335,7 @@ export function Cofanetti({
                   onUpdate(setId, withFound({ ...rest, freePieces: rest.freePieces ?? [] }, found));
                 }}
               />
+              )}
               </section>
               <div className="mt-4 flex gap-2">
                 <button

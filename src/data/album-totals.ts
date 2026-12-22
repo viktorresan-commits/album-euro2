@@ -1,3 +1,4 @@
+import { knownPiece } from "../lib/known-pieces.ts";
 import { circulatedUnit, FACE_VALUE, quotedUnit, worthSpan } from "./values.ts";
 import type { Entry } from "./entries.ts";
 import type { CoinSet, FreePiece, Holding, MetalQuote } from "../lib/collection.ts";
@@ -71,10 +72,15 @@ export type MetalBook = { argento: MetalQuote | null; oro: MetalQuote | null };
 
 /** Valore del metallo: peso × titolo × euro al grammo. Null se manca un dato. */
 export function metalFloor(piece: FreePiece, metal: MetalBook): number | null {
-  if (piece.metal !== "argento" && piece.metal !== "oro") return null;
-  const quote = metal[piece.metal];
-  if (!quote || piece.weight == null || piece.fineness == null) return null;
-  return Math.round(piece.weight * (piece.fineness / 1000) * quote.price * 100) / 100;
+  // Un pezzo noto dal nome (sterlina, marengo…) ha peso e titolo fissati dal tipo: valgono anche se i campi sono vuoti.
+  const known = piece.weight == null || piece.fineness == null ? knownPiece(piece.description) : null;
+  const kind = piece.metal === "argento" || piece.metal === "oro" ? piece.metal : known?.metal;
+  if (kind !== "argento" && kind !== "oro") return null;
+  const quote = metal[kind];
+  const weight = piece.weight ?? known?.weight ?? null;
+  const fineness = piece.fineness ?? known?.fineness ?? null;
+  if (!quote || weight == null || fineness == null) return null;
+  return Math.round(weight * (fineness / 1000) * quote.price * 100) / 100;
 }
 
 export function freePieceValue(piece: FreePiece, metal: MetalBook): number | null {

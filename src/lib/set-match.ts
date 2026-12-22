@@ -1,5 +1,6 @@
 // Parte senza rete della ricerca automatica: leggere le risposte, scegliere la riga giusta, fare i conti.
 // Qui non c'è nessuna chiamata: la rete sta in set-lookup.ts.
+import { knownPiece } from "./known-pieces.ts";
 import { htmlToText, pageHasPrice } from "./price-match.ts";
 
 export type AutoKind = "divisionale" | "proof" | "coincard" | "folder" | "rotolino" | "serie" | "altro";
@@ -400,6 +401,9 @@ export function shopSearchWords(input: { title: string; country?: string; year?:
   const value = unit ? `${unit[1]} ${SHOP_UNIT[unit[2].toLowerCase()]}` : /medagli/i.test(text) ? "Medaille" : "";
   const inText = text.match(/\b(1[5-9]\d{2}|20\d{2})\b/);
   const year = inText ? inText[1] : input.year && input.year > 0 ? String(input.year) : "";
+  // Sterline, marenghi e simili: i negozi le elencano col loro nome, non col paese.
+  const known = knownPiece(text);
+  if (known && known.metal === "oro") return [known.search, year].filter(Boolean).join(" ");
   const subject =
     input.title
       .replace(/["«»“”'’.,:;()—–-]/g, " ")

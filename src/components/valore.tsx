@@ -1,3 +1,4 @@
+import { useMetalAuto } from "@/lib/use-metal-auto";
 import { dbStamp } from "@/lib/price-db";
 import { useMemo, useState } from "react";
 import type { Entry } from "@/data/entries";
@@ -85,6 +86,7 @@ export function Valore({
   onHistory: () => void;
   onYear: (year: number) => void;
 }) {
+  useMetalAuto();
   const lastRun = useCollection((s) => s.lastPriceRun);
   const [span, setSpan] = useState<Span>("all");
   const [allCountries, setAllCountries] = useState(false);

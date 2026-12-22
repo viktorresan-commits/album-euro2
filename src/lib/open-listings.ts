@@ -161,13 +161,17 @@ export function maShopsFreeUrl(words: string): string | null {
   return `https://www.ma-shops.de/shops/search.php?searchstr=${encodeURIComponent(clean).replace(/%20/g, "+")}`;
 }
 
+const FRACTION = /\b1\/(2|4|10|20)\b|\bhalf\b|\bhalb|\bviertel|\bmezz[ao]\b/i;
 const NOT_PLAIN = /gedenk|sonderm|commemor|\bpp\b|proof|polierte|spiegelglanz|coin\s?card|\bkms\b|satz|\bset\b|rolle|farb|vergoldet|jahre|jahrestag|anniv/i;
 
 /** Tiene gli annunci che portano l'anno cercato (se c'è) e non sono lotti; al massimo dodici, dal meno caro. */
-export function maShopsFree(rows: MaRow[], year: number | null, plain = false): Listing[] {
+export function maShopsFree(rows: MaRow[], year: number | null, plain = false, search = ""): Listing[] {
   const out: Listing[] = [];
   const seen = new Set<string>();
+  // Cerchi il pezzo intero: via le frazioni (mezza sterlina, ¼ di oncia), che costano meno e non sono lui.
+  const whole = search !== "" && !FRACTION.test(search);
   for (const row of rows) {
+    if (whole && FRACTION.test(row.title)) continue;
     if (year != null && !hasYear(row.title, year)) continue;
     // Moneta ordinaria: via commemorative, fondo specchio, serie, rotolini e monete colorate, che costano di più e non sono lei.
     if (plain && NOT_PLAIN.test(row.title)) continue;

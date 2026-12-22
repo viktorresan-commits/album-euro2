@@ -125,10 +125,11 @@ export const identifyPhoto = createServerFn({ method: "POST" })
 
     // I modelli gratuiti sono spesso occupati: si provano uno dopo l'altro, e poi un secondo giro dopo una pausa.
     // Un giro solo: anche i tentativi falliti consumano il limite gratuito della giornata.
-    const queue = fallbacks.length > 0 ? [model, ...fallbacks] : [model];
+    // Dopo il primo giro andato a vuoto, una pausa e un secondo tentativo sui primi due: spesso si liberano in pochi secondi.
+    const queue = fallbacks.length > 0 ? [model, ...fallbacks, model, fallbacks[0]] : [model];
     let last: SeenResult = { ok: false, reason: "errore", error: "Il servizio non ha risposto in tempo." };
     for (let turn = 0; turn < queue.length; turn += 1) {
-      if (turn > 0) await new Promise((resolve) => setTimeout(resolve, 1200));
+      if (turn > 0) await new Promise((resolve) => setTimeout(resolve, turn === fallbacks.length + 1 ? 6000 : 1200));
       last = await askOnce(url, token, queue[turn], strict, data.image);
       if (last.ok || last.reason !== "errore") return last;
     }
