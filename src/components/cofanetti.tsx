@@ -3,7 +3,7 @@ import { bullionQuotes, bullionRowFor, hasMarketRow } from "@/lib/bullion-quotes
 import { goldSeries } from "@/data/gold-history";
 import { gramsFrom, infoQuery, lookupInfo } from "@/lib/piece-info";
 import { useMetalAuto } from "@/lib/use-metal-auto";
-import { fillHint, fillKnown, isUnita, knownPiece, knownMedal, pieceMintage, pieceYear, searchable } from "@/lib/known-pieces";
+import { fillHint, fillKnown, guessLooseKind, isUnita, knownPiece, knownMedal, pieceMintage, pieceYear, searchable } from "@/lib/known-pieces";
 import { onceToday } from "@/lib/once-today";
 import { SILVER_EUR_GRAM } from "@/data/silver-history";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -21,6 +21,7 @@ import type { Entry } from "@/data/entries";
 import { formatEUR } from "@/data/values";
 import {
   SET_KINDS,
+  isLooseKind,
   useCollection,
   type CoinSet,
   type SetInfo,
@@ -34,7 +35,6 @@ import {
 import { contentId, withMint } from "@/lib/content-id";
 import { catalogUnitInSet, mintPlan } from "@/lib/mint-variants";
 import { historyMove, setSeriesPoints } from "@/lib/price-history";
-import { ChevronDown } from "lucide-react";
 import { PhotoMatch } from "@/components/photo-match";
 import { PriceChart } from "@/components/price-series";
 import { AutoPrices, type FoundPrice } from "@/components/auto-prices";
@@ -57,6 +57,7 @@ const COUNTRY_NAMES = [
 const METALS: { id: MetalKind; label: string }[] = [
   { id: "argento", label: "Argento" },
   { id: "oro", label: "Oro" },
+  { id: "bronzo", label: "Bronzo" },
   { id: "bimetallica", label: "Bimetallica" },
   { id: "altro", label: "Altro" },
 ];
@@ -408,7 +409,7 @@ function silverGrams(set: { contents: string[]; freePieces?: FreePiece[] }): num
 /** Scheda di un solo pezzo di una raccolta (per esempio la 500 lire del 1959): moneta 3D con le tue foto, valore, dati. */
 function PieceCard({ set, piece, metal, note, onBack, onPhoto }: { set: CoinSet; piece: FreePiece; metal: MetalBook; note: string; onBack: () => void; onPhoto: (side: "fronte" | "retro") => void }) {
   const known = knownPiece(piece.description);
-  const kind = piece.metal === "oro" || piece.metal === "argento" ? piece.metal : (known?.metal ?? null);
+  const kind = piece.metal !== "altro" ? piece.metal : (known?.metal ?? null);
   const weight = piece.weight ?? known?.weight ?? null;
   const fineness = piece.fineness ?? known?.fineness ?? null;
   const floor = metalFloor(piece, metal);
@@ -650,6 +651,11 @@ function regrade(piece: FreePiece, mint: boolean): FreePiece {
   return { ...piece, value: mint ? piece.mid : piece.low, valueSource: piece.valueSource.replace(/(mediana|più basso) di/, mint ? "mediana di" : "più basso di") };
 }
 
+/** Per le ricerche online i tipi nuovi (moneta, medaglia, lingotto) valgono come «altro»: pezzi sciolti cercati per nome. */
+function autoKind(kind: SetKind) {
+  return kind === "moneta" || kind === "medaglia" || kind === "lingotto" ? "altro" : kind;
+}
+
 function bullionOnly(set: { contents: string[]; freePieces?: FreePiece[] }): boolean {
   const pieces = set.freePieces ?? [];
   // Solo i tipi che hanno una quotazione di mercato giornaliera: per gli altri ori si mostrano gli annunci, senza applicarli da soli.
@@ -750,7 +756,7 @@ function SetsSummary({ sets, byId, metal }: { sets: CoinSet[]; byId: Record<stri
         <dt className="text-xs text-muted">pezzi dentro</dt>
       </div>
       <div>
-        <dd className="font-display text-2xl tabular-nums text-gold">{priced > 0 ? formatEUR(total) : "—"}</dd>
+        <dd className={"font-display leading-8 tabular-nums text-gold " + (total >= 1000 ? "text-[17px]" : "text-2xl")}>{priced > 0 ? formatEUR(total) : "—"}</dd>
         <dt className="text-xs text-muted">{priced < sets.length ? `valore di ${priced} su ${sets.length}` : "valore"}</dt>
       </div>
     </dl>
@@ -872,9 +878,27 @@ export function Cofanetti({
       return;
     }
     for (const set of useCollection.getState().sets ?? []) {
-      if ((set.kind !== "altro" && set.kind !== "serie" && set.kind !== "rotolino") || set.grade == null) continue;
+      if (!isLooseKind(set.kind) || set.grade == null) continue;
       const { id, ...rest } = set;
       onUpdate(id, { ...rest, grade: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta sola
+  }, []);
+  // Una volta sola: i cofanetti lasciati su «Altro» prendono il tipo nuovo (moneta, medaglia, lingotto) quando il nome lo dice.
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("album:migr:tipi") === "1") return;
+      localStorage.setItem("album:migr:tipi", "1");
+    } catch {
+      return;
+    }
+    for (const set of useCollection.getState().sets ?? []) {
+      if (set.kind !== "altro" || set.contents.length > 0) continue;
+      const kind = guessLooseKind(set.title, (set.freePieces ?? []).map((piece) => piece.description));
+      const freePieces = (set.freePieces ?? []).map((piece) => fillHint(piece, set.title));
+      if (!kind && freePieces.every((piece, index) => piece === (set.freePieces ?? [])[index])) continue;
+      const { id, ...rest } = set;
+      onUpdate(id, { ...rest, kind: kind ?? rest.kind, freePieces });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta sola
   }, []);
@@ -920,6 +944,10 @@ export function Cofanetti({
   const [seen, setSeen] = useState<Seen | null>(null);
   const [pieceSearch, setPieceSearch] = useState("");
   const ordered = useMemo(() => [...sets].sort((a, b) => b.year - a.year || a.title.localeCompare(b.title, "it")), [sets]);
+  // Filtro per tipo: monete, medaglie, lingotti, divisionali… Compare solo se hai almeno due tipi diversi.
+  const [kindFilter, setKindFilter] = useState<SetKind | "tutti">("tutti");
+  const kindsPresent = SET_KINDS.map((kind) => ({ ...kind, n: sets.filter((set) => set.kind === kind.id).length })).filter((kind) => kind.n > 0);
+  const shown = kindFilter === "tutti" || !kindsPresent.some((kind) => kind.id === kindFilter) ? ordered : ordered.filter((set) => set.kind === kindFilter);
   const seeToken = useRef(0);
 
   /** Foto nuova nel modulo: chiedo al server che cosa c'è e compilo da solo titolo, anno, pezzi e miniature. */
@@ -1064,7 +1092,9 @@ export function Cofanetti({
     if (!title) return;
     // Un cofanetto nuovo fatto solo di pezzi sfusi nasce «circolato», a meno che tu abbia scelto la conservazione.
     const loose = !editId && !gradeChosen.current && draft.contents.length === 0 && (draft.freePieces ?? []).length > 0;
-    const next = { ...draft, title, freePieces: draft.freePieces ?? [], grade: loose ? null : draft.grade };
+    // Lasciato su «Altro», un cofanetto di pezzi sciolti prende il tipo che il nome dice: moneta, medaglia o lingotto.
+    const guessed = draft.kind === "altro" && draft.contents.length === 0 ? guessLooseKind(title, (draft.freePieces ?? []).map((piece) => piece.description)) : null;
+    const next = { ...draft, title, kind: guessed ?? draft.kind, freePieces: (draft.freePieces ?? []).map((piece) => fillHint(piece, title)), grade: loose ? null : draft.grade };
     gradeChosen.current = false;
     if (editId) onUpdate(editId, next);
     else onAdd(next);
@@ -1179,7 +1209,7 @@ export function Cofanetti({
               onChange={(event) => {
                 const kind = event.target.value as SetKind;
                 // Pezzi sfusi e fogli d'album nascono «circolato»: fior di conio lo decidi tu. Le confezioni sigillate nascono fior di conio.
-                setDraft({ ...draft, kind, grade: editId || gradeChosen.current ? draft.grade : kind === "altro" || kind === "serie" || kind === "rotolino" ? null : draft.grade ?? "fdc" });
+                setDraft({ ...draft, kind, grade: editId || gradeChosen.current ? draft.grade : isLooseKind(kind) ? null : draft.grade ?? "fdc" });
               }}
               className={control}
             >
@@ -1590,7 +1620,7 @@ export function Cofanetti({
           <span data-bullion="1" />
           ) : (
           <AutoPrices
-            subject={{ kind: draft.kind, country: draft.country, year: draft.year, title: draft.title, extras: seen?.guess?.extras ?? "", search: pieceSearch }}
+            subject={{ kind: autoKind(draft.kind), country: draft.country, year: draft.year, title: draft.title, extras: seen?.guess?.extras ?? "", search: pieceSearch }}
             run={formRun}
             local={localPrice(draft, byId)}
             autoUse
@@ -1614,6 +1644,18 @@ export function Cofanetti({
           </div>
         </form>
       ) : null}
+      {kindsPresent.length > 1 ? (
+        <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" role="group" aria-label="Filtra per tipo">
+          {[{ id: "tutti" as const, plural: "Tutti", n: sets.length }, ...kindsPresent].map((kind) => {
+            const active = (kindFilter === "tutti" || !kindsPresent.some((item) => item.id === kindFilter) ? "tutti" : kindFilter) === kind.id;
+            return (
+              <button key={kind.id} type="button" aria-pressed={active} className={"min-h-10 shrink-0 rounded-full px-3.5 text-sm whitespace-nowrap " + (active ? "bg-gold font-medium text-ink" : "bg-ink/40 text-cream ring-1 ring-line")} onClick={() => setKindFilter(kind.id)}>
+                {kind.plural} <span className={"tabular-nums " + (active ? "text-ink/70" : "text-muted")}>{kind.n}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       <ul className="mt-4">
         {sets.length === 0 ? (
           <li className="mt-8 text-center">
@@ -1629,11 +1671,11 @@ export function Cofanetti({
             </button>
           </li>
         ) : null}
-        {ordered.map((set, index) => {
+        {shown.map((set, index) => {
           const pieces = set.freePieces ?? [];
           // Dal più recente al più vecchio: l'anno fa da intestazione al primo cofanetto di ogni annata.
-          const sameYear = ordered.filter((row) => row.year === set.year).length;
-          const head = index === 0 || ordered[index - 1].year !== set.year ? `${set.year}${sameYear > 1 ? ` · ${sameYear} cofanetti` : ""}` : undefined;
+          const sameYear = shown.filter((row) => row.year === set.year).length;
+          const head = index === 0 || shown[index - 1].year !== set.year ? `${set.year}${sameYear > 1 ? ` · ${sameYear} voci` : ""}` : undefined;
           return (
             <li key={set.id} data-year-head={head} className={"set-card mt-3 rounded-3xl p-4" + (openId === set.id ? " set-card-open" : "")}>
               <button type="button" className="w-full text-left" aria-haspopup="dialog" onClick={() => {
@@ -1641,38 +1683,46 @@ export function Cofanetti({
                 setOpenId(set.id);
                 setCardRun((prev) => ({ id: set.id, n: prev.n + 1 }));
               }}>
-                <div className="flex items-center gap-2 text-[13px]">
-                  <span className="rounded-full bg-gold/15 px-2.5 py-1 font-medium text-gold">{SET_KINDS.find((kind) => kind.id === set.kind)?.label}</span>
-                  <span className="min-w-0 flex-1 truncate text-muted">
-                    {set.country ? `${set.country}, ` : ""}
-                    <span className="tabular-nums">{set.year}</span>
-                  </span>
-                  <ChevronDown className="size-5 shrink-0 -rotate-90 text-muted" aria-hidden="true" />
-                </div>
-                <h3 className="mt-2.5 line-clamp-2 font-display text-[21px] leading-snug">{set.title}</h3>
-                <div className="mt-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-                  {(() => {
-                    const faces = [
-                      ...set.contents.map((raw) => ({ key: raw, src: `/coins/sm/${contentId(raw).id}.webp` })),
-                      ...pieces.filter((piece) => piece.thumb).map((piece) => ({ key: piece.id, src: piece.thumb as string })),
-                    ];
-                    const count = set.contents.length + pieces.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0);
-                    if (count === 0) return <span className="text-[13px] text-muted-2">Nessuna moneta collegata</span>;
-                    return (
-                      <div className="shrink-0">
-                        <div className="flex items-center">
-                        {faces.slice(0, 5).map((face, index) => (
-                          <img key={face.key} src={face.src} alt="" loading="lazy" className={"set-coin size-12 shrink-0 rounded-full bg-cream object-cover" + (index > 0 ? " -ml-[18px]" : "")} style={{ zIndex: 5 - index }} />
-                        ))}
-                        </div>
-                        <span className={"block text-[13px] whitespace-nowrap text-muted tabular-nums" + (faces.length > 0 ? " mt-1.5" : "")}>
-                          {count} {count === 1 ? "pezzo" : "pezzi"}
-                        </span>
+                {(() => {
+                  const faces = [
+                    ...set.contents.map((raw) => ({ key: raw, src: `/coins/sm/${contentId(raw).id}.webp` })),
+                    ...pieces.filter((piece) => piece.thumb).map((piece) => ({ key: piece.id, src: piece.thumb as string })),
+                  ];
+                  const count = set.contents.length + pieces.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0);
+                  const shownFaces = faces.slice(0, 3);
+                  const metals = [...new Set(pieces.map((piece) => piece.metal).filter((item) => item !== "altro"))];
+                  return (
+                    <div className="grid grid-cols-[104px_minmax(0,1fr)] gap-3.5">
+                      <div className="set-well" data-faces={shownFaces.length}>
+                        {shownFaces.length === 0 ? (
+                          <span className="font-display text-3xl text-gold/70" aria-hidden="true">
+                            {(SET_KINDS.find((kind) => kind.id === set.kind)?.label ?? "?").slice(0, 1)}
+                          </span>
+                        ) : (
+                          shownFaces.map((face) => <img key={face.key} src={face.src} alt="" loading="lazy" className="set-coin rounded-full bg-cream object-cover" />)
+                        )}
+                        {faces.length > 3 ? <span className="set-well-more tabular-nums">+{faces.length - 3}</span> : null}
                       </div>
-                    );
-                  })()}
-                  <SetFigures set={{ ...set, freePieces: pieces }} byId={byId} metal={metal} />
-                </div>
+                      <div className="flex min-w-0 flex-col">
+                        <p className="flex items-center gap-1.5 text-[12px]">
+                          <span className="shrink-0 rounded-full bg-gold/15 px-2 py-0.5 font-medium text-gold">{SET_KINDS.find((kind) => kind.id === set.kind)?.label}</span>
+                          <span className="min-w-0 truncate text-muted">
+                            {set.country ? `${set.country}, ` : ""}
+                            <span className="tabular-nums">{set.year}</span>
+                          </span>
+                        </p>
+                        <h3 className="mt-1.5 line-clamp-2 font-display text-[19px] leading-snug [overflow-wrap:anywhere]">{set.title}</h3>
+                        <p className="mt-1 text-[12px] text-muted tabular-nums">
+                          {count === 0 ? "Nessuna moneta collegata" : `${count} ${count === 1 ? "pezzo" : "pezzi"}`}
+                          {metals.length === 1 ? ` · ${metals[0]}` : ""}
+                        </p>
+                        <div className="mt-auto pt-2">
+                          <SetFigures set={{ ...set, freePieces: pieces }} byId={byId} metal={metal} />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </button>
               {openId === set.id ? (
                 <BottomSheet title={set.title} onClose={() => { setOpenId(null); setHero(null); setPieceOpen(null); setPhotoNote(""); }} tall>
@@ -1947,7 +1997,7 @@ export function Cofanetti({
               ) : (
               <AutoPrices
                 label="Cerca i prezzi online dalla descrizione"
-                subject={{ kind: set.kind, country: set.country, year: set.contents.length === 0 ? (pieceYear(pieces[0]?.description ?? "") ?? set.year) : set.year, title: set.title, search: set.contents.length === 0 ? shopSearchWords({ title: set.title, country: set.country, year: set.year, pieces: pieces.map((piece) => piece.description) }) : "" }}
+                subject={{ kind: autoKind(set.kind), country: set.country, year: set.contents.length === 0 ? (pieceYear(pieces[0]?.description ?? "") ?? set.year) : set.year, title: set.title, search: set.contents.length === 0 ? shopSearchWords({ title: set.title, country: set.country, year: set.year, pieces: pieces.map((piece) => piece.description) }) : "" }}
                 run={cardRun.id === set.id ? cardRun.n : 0}
                 local={localPrice(set, byId)}
                 autoUse={set.contents.length > 0 ? set.grade === "fdc" || set.grade === "fs" : samePieces(pieces) && (searchable(pieces[0]?.description ?? "") || searchable(set.title))}

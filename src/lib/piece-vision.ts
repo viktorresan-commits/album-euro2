@@ -10,7 +10,7 @@ export type SeenPiece = {
   year: number | null;
   /** Valore facciale scritto com'è: «1000 lire», «5 euro». Vuoto per le medaglie. */
   face: string;
-  metal: "argento" | "oro" | "bimetallica" | "altro";
+  metal: "argento" | "oro" | "bronzo" | "bimetallica" | "altro";
   weight: number | null;
   fineness: number | null;
   qty: number;
@@ -28,7 +28,7 @@ Rispondi SOLO con un oggetto JSON, senza altro testo:
 {"title": "titolo breve del cofanetto o del pezzo, in italiano, con paese e anno",
  "packaging": "sfusa" | "capsula" | "cofanetto" | "folder" | "foglio" | "altro",
  "search": "3-6 parole per cercarlo nei negozi di numismatica tedeschi, es. 'Italien 1000 Lire 1996 Olympia Atlanta'",
- "pieces": [{"description": "nome completo del pezzo in italiano", "kind": "moneta" | "medaglia", "country": "paese emittente in italiano", "year": anno o null, "face": "valore facciale, es. '500 lire' o '' se medaglia", "metal": "argento" | "oro" | "bimetallica" | "altro", "weight": grammi o null, "fineness": millesimi o null, "qty": quanti pezzi uguali si vedono, "euro2": true solo se è una 2 euro commemorativa}]}
+ "pieces": [{"description": "nome completo del pezzo in italiano", "kind": "moneta" | "medaglia", "country": "paese emittente in italiano", "year": anno o null, "face": "valore facciale, es. '500 lire' o '' se medaglia", "metal": "argento" | "oro" | "bronzo" | "bimetallica" | "altro", "weight": grammi o null, "fineness": millesimi o null, "qty": quanti pezzi uguali si vedono, "euro2": true solo se è una 2 euro commemorativa}]}
 Regole: un elemento di "pieces" per ogni tipo diverso; pezzi uguali si contano in "qty". Peso e titolo solo se li conosci con sicurezza per quel tipo, altrimenti null. Se un dato non si legge e non lo sai, lascia null o stringa vuota: non inventare. Se nella foto non ci sono monete né medaglie, "pieces" è vuoto.`;
 
 let calls: number[] = [];
@@ -54,7 +54,7 @@ export function readSeen(text: string): SeenResult {
     return { ok: false, reason: "errore", error: "La risposta non si legge." };
   }
   const list = Array.isArray(raw.pieces) ? raw.pieces.slice(0, 24) : [];
-  const metals = ["argento", "oro", "bimetallica", "altro"] as const;
+  const metals = ["argento", "oro", "bronzo", "bimetallica", "altro"] as const;
   const pieces: SeenPiece[] = [];
   for (const item of list as Record<string, unknown>[]) {
     const description = clean(item?.description, 140);

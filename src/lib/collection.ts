@@ -110,19 +110,27 @@ export type Trade = {
   createdAt: string;
 };
 
-export type SetKind = "divisionale" | "proof" | "coincard" | "folder" | "rotolino" | "serie" | "altro";
+export type SetKind = "moneta" | "medaglia" | "lingotto" | "divisionale" | "proof" | "coincard" | "folder" | "rotolino" | "serie" | "altro";
 
-export const SET_KINDS: { id: SetKind; label: string }[] = [
-  { id: "divisionale", label: "Divisionale" },
-  { id: "proof", label: "Cofanetto fondo specchio" },
-  { id: "coincard", label: "Coincard" },
-  { id: "folder", label: "Folder" },
-  { id: "rotolino", label: "Rotolino" },
-  { id: "serie", label: "Serie o foglio d'album" },
-  { id: "altro", label: "Altro" },
+export const SET_KINDS: { id: SetKind; label: string; plural: string }[] = [
+  { id: "moneta", label: "Moneta", plural: "Monete" },
+  { id: "medaglia", label: "Medaglia", plural: "Medaglie" },
+  { id: "lingotto", label: "Lingotto", plural: "Lingotti" },
+  { id: "divisionale", label: "Divisionale", plural: "Divisionali" },
+  { id: "proof", label: "Fondo specchio", plural: "Fondo specchio" },
+  { id: "coincard", label: "Coincard", plural: "Coincard" },
+  { id: "folder", label: "Folder", plural: "Folder" },
+  { id: "rotolino", label: "Rotolino", plural: "Rotolini" },
+  { id: "serie", label: "Serie o foglio d'album", plural: "Serie e album" },
+  { id: "altro", label: "Altro", plural: "Altro" },
 ];
 
-export type MetalKind = "argento" | "oro" | "bimetallica" | "altro";
+/** Pezzi sciolti, non confezioni sigillate: nascono «circolato» e si valutano pezzo per pezzo. */
+export function isLooseKind(kind: SetKind): boolean {
+  return kind === "moneta" || kind === "medaglia" || kind === "lingotto" || kind === "altro" || kind === "serie" || kind === "rotolino";
+}
+
+export type MetalKind = "argento" | "oro" | "bronzo" | "bimetallica" | "altro";
 
 export type FreePiece = {
   id: string;
@@ -306,7 +314,7 @@ function write(holdings: Record<string, Holding>, id: string, next: Holding) {
 }
 
 function normalizePiece(row: FreePiece): FreePiece {
-  const metals: MetalKind[] = ["argento", "oro", "bimetallica", "altro"];
+  const metals: MetalKind[] = ["argento", "oro", "bronzo", "bimetallica", "altro"];
   const money = (value: number | null | undefined) =>
     value == null || !Number.isFinite(value) || value < 0 ? null : Math.round(value * 100) / 100;
   return {
@@ -327,7 +335,7 @@ function normalizePiece(row: FreePiece): FreePiece {
 }
 
 function normalizeSet(row: CoinSet): CoinSet {
-  const kinds: SetKind[] = ["divisionale", "proof", "coincard", "folder", "rotolino", "serie", "altro"];
+  const kinds: SetKind[] = SET_KINDS.map((kind) => kind.id);
   const money = (value: number | null) =>
     value == null || !Number.isFinite(value) || value < 0 ? null : Math.round(value * 100) / 100;
   return {

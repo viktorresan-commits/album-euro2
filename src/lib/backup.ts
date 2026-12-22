@@ -96,7 +96,7 @@ const freePieceSchema = z.object({
   id: z.string(),
   description: z.string(),
   face: z.number().nullable().optional(),
-  metal: z.enum(["argento", "oro", "bimetallica", "altro"]),
+  metal: z.enum(["argento", "oro", "bronzo", "bimetallica", "altro"]),
   weight: z.number().nullable().optional(),
   fineness: z.number().nullable().optional(),
   qty: z.number(),
@@ -111,7 +111,7 @@ const freePieceSchema = z.object({
 
 const setSchema = z.object({
   id: z.string(),
-  kind: z.enum(["divisionale", "proof", "coincard", "folder", "rotolino", "serie", "altro"]),
+  kind: z.enum(["moneta", "medaglia", "lingotto", "divisionale", "proof", "coincard", "folder", "rotolino", "serie", "altro"]),
   country: z.string(),
   year: z.number(),
   title: z.string(),

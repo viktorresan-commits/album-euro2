@@ -147,14 +147,14 @@ export function knownMedal(title: string, descriptions: string[]): KnownMedal | 
  * Quello che il nome stesso dice di un pezzo di metallo: «lingotto argento 50 g», «medaglia oro 750 4,8 gr».
  * Il titolo è quello scritto, oppure 999 per un lingotto (è il titolo consueto dei lingotti; il punzone lo conferma).
  */
-export function metalHint(text: string): { metal: "oro" | "argento" | null; weight: number | null; fineness: number | null; ingot: boolean } {
-  const metal = /\b(argento|silver|ag)\b/i.test(text) ? "argento" : /\b(oro|gold|au)\b/i.test(text) ? "oro" : null;
+export function metalHint(text: string): { metal: "oro" | "argento" | "bronzo" | null; weight: number | null; fineness: number | null; ingot: boolean } {
+  const metal = /\b(argento|silver|ag)\b/i.test(text) ? "argento" : /\b(oro|gold|au)\b/i.test(text) ? "oro" : /\b(bronzo|bronzea|bronze)\b/i.test(text) ? "bronzo" : null;
   const grams = text.match(/(\d+(?:[.,]\d+)?)\s*(?:g|gr|grammi)\b/i);
   const ounce = /\b(1\s*oz|un'?oncia|1\s*oncia)\b/i.test(text);
   const fine = text.match(/\b(999|986|958|925|917|900|835|800|750|585|375)\b/);
   const ingot = /lingott/i.test(text);
   const weight = grams ? Number(grams[1].replace(",", ".")) : ounce ? 31.1 : null;
-  return { metal, weight: weight != null && weight > 0 && weight < 5000 ? weight : null, fineness: fine ? Number(fine[1]) : ingot && metal ? 999 : null, ingot };
+  return { metal, weight: weight != null && weight > 0 && weight < 5000 ? weight : null, fineness: fine ? Number(fine[1]) : ingot && metal && metal !== "bronzo" ? 999 : null, ingot };
 }
 
 /** Riempie metallo, peso e titolo dal nome del pezzo e del cofanetto, solo dove mancano. */
@@ -165,4 +165,14 @@ export function fillHint<T extends { description: string; metal: MetalKind; weig
   const weight = piece.weight ?? hint.weight;
   const fineness = piece.fineness ?? hint.fineness;
   return metal === piece.metal && weight === piece.weight && fineness === piece.fineness ? piece : { ...piece, metal, weight, fineness };
+}
+
+/** Che cos'è un cofanetto fatto di pezzi sciolti, dal suo nome e da quello dei pezzi: lingotto, medaglia o moneta. Null se non si capisce. */
+export function guessLooseKind(title: string, descriptions: string[]): "moneta" | "medaglia" | "lingotto" | null {
+  const text = [title, ...descriptions].join(" ");
+  if (/lingott/i.test(text)) return "lingotto";
+  if (/medagli|ciondolo/i.test(text)) return "medaglia";
+  if (descriptions.length === 0) return null;
+  if (descriptions.every((item) => searchable(item))) return new Set(descriptions.map((item) => item.replace(/\b(1[5-9]|20)\d\d\b/g, "").trim().toLowerCase())).size === 1 ? "moneta" : null;
+  return descriptions.every((item) => !searchable(item)) && !searchable(title) ? "medaglia" : null;
 }
