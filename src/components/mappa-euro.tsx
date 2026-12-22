@@ -28,11 +28,11 @@ type Rank = {
 
 /** Zero resta blu come il mare di carta; da lì in su va dal bronzo all'oro, senza passare dal grigio. */
 function mapColor(share: number): string {
-  if (!(share > 0)) return "rgb(33,50,100)";
-  // La radice allarga i valori bassi: una moneta su quaranta si deve già distinguere da metà paese.
+  // Mappa olografica: dal blu spento di chi non ha monete all'azzurro acceso di chi è quasi completo.
+  if (!(share > 0)) return "rgb(20,46,88)";
   const k = Math.sqrt(Math.min(1, share));
   const tone = (from: number, to: number) => Math.round(from + (to - from) * k);
-  return `rgb(${tone(74, 243)},${tone(70, 208)},${tone(72, 122)})`;
+  return `rgb(${tone(30, 96)},${tone(84, 204)},${tone(150, 255)})`;
 }
 
 /** Centro e ingombro di ogni paese, in coordinate della mappa: serve per avvicinarsi a quello scelto. */
@@ -148,12 +148,14 @@ function paint(raw: string, fractions: Record<string, number>, selected: string 
     const id = el.id;
     const fraction = fractions[id] ?? 0;
     el.setAttribute("fill", mapColor(fraction));
-    el.setAttribute("stroke", "#0a142f");
-    el.setAttribute("stroke-width", "2");
+    el.setAttribute("stroke", "#8fd8ff");
+    el.setAttribute("stroke-opacity", "0.75");
+    el.setAttribute("stroke-width", "1.6");
     el.setAttribute("style", "cursor:pointer");
     if (id === selected) {
-      el.setAttribute("stroke", "#00e5ff");
-      el.setAttribute("stroke-width", el.tagName.toLowerCase() === "circle" ? "8" : "6");
+      el.setAttribute("stroke", "#ffffff");
+      el.setAttribute("stroke-opacity", "1");
+      el.setAttribute("stroke-width", el.tagName.toLowerCase() === "circle" ? "8" : "5");
       el.setAttribute("stroke-linejoin", "round");
     }
     const box = shapeOf(el);
@@ -168,22 +170,39 @@ function paint(raw: string, fractions: Record<string, number>, selected: string 
       line.setAttribute("y1", box.y.toFixed(1));
       line.setAttribute("x2", x.toFixed(1));
       line.setAttribute("y2", y.toFixed(1));
-      line.setAttribute("stroke", "#00e5ff");
+      line.setAttribute("stroke", "#8fd8ff");
       line.setAttribute("stroke-width", "2");
       line.setAttribute("pointer-events", "none");
       svg.appendChild(line);
     }
+    // Targhetta di vetro dietro sigla e numero, come nel disegno.
+    const labelNote = notes[id];
+    const tagW = Math.max(id.length * 19, (labelNote ?? "").length * 12.5) + 22;
+    const tagH = labelNote ? 60 : 36;
+    const tag = doc.createElementNS("http://www.w3.org/2000/svg", "rect");
+    tag.setAttribute("x", (x - tagW / 2).toFixed(1));
+    tag.setAttribute("y", (y - 19).toFixed(1));
+    tag.setAttribute("width", tagW.toFixed(1));
+    tag.setAttribute("height", String(tagH));
+    tag.setAttribute("rx", "8");
+    tag.setAttribute("fill", id === selected ? "#eaf7ff" : "rgba(10,28,58,0.82)");
+    tag.setAttribute("stroke", "#8fd8ff");
+    tag.setAttribute("stroke-opacity", "0.85");
+    tag.setAttribute("stroke-width", "1.4");
+    tag.setAttribute("pointer-events", "none");
+    svg.appendChild(tag);
     const text = doc.createElementNS("http://www.w3.org/2000/svg", "text");
     text.setAttribute("x", x.toFixed(1));
     text.setAttribute("y", y.toFixed(1));
     text.setAttribute("text-anchor", "middle");
     text.setAttribute("dominant-baseline", "middle");
-    text.setAttribute("fill", id === selected ? "#060d20" : "#F2EDE3");
-    text.setAttribute("stroke", id === selected ? "#00e5ff" : "#060d20");
-    text.setAttribute("stroke-width", "4");
+    text.setAttribute("fill", id === selected ? "#06142b" : "#ffffff");
+    text.setAttribute("font-weight", "700");
+    text.setAttribute("stroke", "none");
+    text.setAttribute("stroke-width", "0");
     text.setAttribute("paint-order", "stroke");
-    text.setAttribute("font-size", "28");
-    text.setAttribute("font-family", "system-ui, sans-serif");
+    text.setAttribute("font-size", "25");
+    text.setAttribute("font-family", "'Plus Jakarta Sans', system-ui, sans-serif");
     text.setAttribute("pointer-events", "none");
     text.textContent = id;
     svg.appendChild(text);
@@ -193,7 +212,8 @@ function paint(raw: string, fractions: Record<string, number>, selected: string 
       const sub = text.cloneNode(false) as SVGTextElement;
       sub.setAttribute("y", (y + 27).toFixed(1));
       sub.setAttribute("font-size", "21");
-      sub.setAttribute("fill", id === selected ? "#060d20" : "#00e5ff");
+      sub.setAttribute("fill", id === selected ? "#0b3a7a" : "#9fe2ff");
+      sub.setAttribute("font-weight", "500");
       sub.textContent = note;
       svg.appendChild(sub);
     }
@@ -379,7 +399,7 @@ export function MappaEuro({
       {html ? (
         <div
           ref={frame}
-          className="relative -mx-4 mt-2 overflow-hidden border-y border-line bg-[#0a142f] sm:mx-0 sm:rounded-3xl sm:border"
+          className="holo-map relative -mx-4 mt-2 overflow-hidden border-y border-line sm:mx-0 sm:rounded-3xl sm:border"
           style={{ touchAction: scale > 1 ? "none" : "pan-y" }}
           onPointerDown={(event) => {
             if ((event.target as Element).closest("[data-inset], button")) return;
@@ -470,7 +490,7 @@ export function MappaEuro({
             ) : null}
           </div>
           <div className="pointer-events-none absolute top-3 left-3 rounded-xl bg-ink/85 px-2.5 py-2 text-[12px] text-cream ring-1 ring-line" aria-label="Legenda">
-            <span className="block h-2 w-24 rounded-full" style={{ background: "linear-gradient(90deg, rgb(33,50,100) 0 12%, rgb(112,90,48) 12%, rgb(243,208,122))" }} />
+            <span className="block h-2 w-24 rounded-full" style={{ background: "linear-gradient(90deg, rgb(20,46,88) 0 12%, rgb(30,84,150) 12%, rgb(96,204,255))" }} />
             <span className="mt-1 flex justify-between">
               <span>{mode === "completamento" ? "0%" : "poco"}</span>
               <span>{mode === "completamento" ? "100%" : "tanto"}</span>
