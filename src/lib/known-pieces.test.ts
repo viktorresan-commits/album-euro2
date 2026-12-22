@@ -71,3 +71,15 @@ test("coinish: una biografia non è la scheda di una moneta", () => {
   assert.equal(coinish({ title: "Franco francese", text: "Il franco francese è stata la valuta della Francia." }), true);
   assert.equal(coinish({ title: "Marengo (moneta)", text: "Il marengo è una moneta d'oro." }), true);
 });
+
+import { searchable } from "./known-pieces.ts";
+
+test("searchable: monete sì, medaglie no", () => {
+  assert.equal(searchable('500 Lire "Caravelle" 1958'), true);
+  assert.equal(searchable("Sterlina Giorgio V"), true);
+  assert.equal(searchable("10 Franchi Napoleone III"), true);
+  assert.equal(searchable("Giovanni Paolo II"), false);
+  assert.equal(searchable("Padre Pio"), false);
+  assert.equal(searchable("Grande Giubileo del 2000"), false);
+  assert.equal(searchable("LA CONOSCENZA ILLUMINA IL FUTURO"), false);
+});

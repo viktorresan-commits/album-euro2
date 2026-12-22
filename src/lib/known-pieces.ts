@@ -87,3 +87,12 @@ export function pieceMintage(description: string): number | null {
   if (year != null && /caravell/i.test(description)) return CARAVELLE[year] ?? null;
   return null;
 }
+
+/**
+ * Il pezzo è una moneta che si può cercare: ha un valore facciale scritto (500 lire, 10 franchi) o è un tipo noto.
+ * Una medaglia («Padre Pio», «Giovanni Paolo II») non lo è: cercandola per nome escono annunci e voci di tutt'altro.
+ */
+export function searchable(description: string): boolean {
+  if (knownPiece(description)) return true;
+  return /\d+(?:[.,]\d+)?\s*(lire|lira|euro|cent\b|centesimi|franc[oh]i?|francs?|dollar[io]?|dollars?|marc[oh]i?|mark|sterlin[ae]|pesos?|coron[ae]|scud[oi]|ducat[oi]|fiorin[oi]|gulden|pesetas?|scellin[oi]|rubl[oi]|soldi|baiocc|talle?r|\$|£)/i.test(description);
+}

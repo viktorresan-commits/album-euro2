@@ -3,7 +3,7 @@ import { bullionQuotes, bullionRowFor, hasMarketRow } from "@/lib/bullion-quotes
 import { goldSeries } from "@/data/gold-history";
 import { gramsFrom, infoQuery, lookupInfo } from "@/lib/piece-info";
 import { useMetalAuto } from "@/lib/use-metal-auto";
-import { fillKnown, isUnita, knownPiece, pieceMintage, pieceYear } from "@/lib/known-pieces";
+import { fillKnown, isUnita, knownPiece, pieceMintage, pieceYear, searchable } from "@/lib/known-pieces";
 import { onceToday } from "@/lib/once-today";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COINS } from "@/data/coins";
@@ -293,8 +293,9 @@ function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece
   useEffect(() => {
     const today = new Date().toISOString().slice(0, 10);
     const mode = mint ? "mediana" : "più basso";
-    if ((set.freePieces ?? []).every((piece) => piece.valueDate === today && piece.valueSource.includes(mode))) return;
-    if (!onceToday(`pezzi:${set.id}:${mode}`)) return;
+    const dirty = (piece: FreePiece) => !searchable(piece.description) && piece.value != null && piece.valueSource !== "" && !piece.valueSource.startsWith(MARKET_SOURCE);
+    if ((set.freePieces ?? []).every((piece) => (searchable(piece.description) ? piece.valueDate === today && piece.valueSource.includes(mode) : !dirty(piece)))) return;
+    if (!(set.freePieces ?? []).some(dirty) && !onceToday(`pezzi:${set.id}:${mode}`)) return;
     void run();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta per apertura, e quando cambi lo stato di conservazione
   }, [set.id, mint]);
@@ -303,10 +304,19 @@ function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece
     stop.current = false;
     const next = [...list];
     let found = 0;
+    let cleaned = 0;
     let date = new Date().toISOString().slice(0, 10);
     for (let i = 0; i < list.length; i += 1) {
       if (stop.current) return;
       const piece = list[i];
+      if (!searchable(piece.description)) {
+        // Medaglia o pezzo senza valore facciale: niente ricerca per nome. Un prezzo arrivato così in passato si toglie.
+        if (piece.value != null && piece.valueSource && !piece.valueSource.startsWith(MARKET_SOURCE)) {
+          next[i] = { ...piece, value: null, valueSource: "", valueDate: "" };
+          cleaned += 1;
+        }
+        continue;
+      }
       setState({ busy: true, text: `Cerco il prezzo del pezzo ${i + 1} di ${list.length}: ${piece.description.slice(0, 40)}…` });
       const year = pieceYear(piece.description) ?? (set.year > 0 ? set.year : null);
       if (year == null) continue;
@@ -334,12 +344,12 @@ function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece
       await new Promise((resolve) => setTimeout(resolve, 1500));
     }
     if (stop.current) return;
-    if (found === 0) {
-      setState({ busy: false, text: "Non ho trovato annunci per questi pezzi. Controlla che ogni descrizione abbia valore e anno, per esempio «500 lire 1958»." });
+    if (found === 0 && cleaned === 0) {
+      setState({ busy: false, text: list.every((piece) => !searchable(piece.description)) ? "" : "Non ho trovato annunci per questi pezzi. Controlla che ogni descrizione abbia valore e anno, per esempio «500 lire 1958»." });
       return;
     }
     const total = Math.round(next.reduce((sum, piece) => sum + (piece.value ?? 0) * Math.max(1, piece.qty), 0) * 100) / 100;
-    setState({ busy: false, text: `Aggiornati ${found} pezzi su ${list.length}.` });
+    setState({ busy: false, text: found > 0 ? `Aggiornati ${found} pezzi su ${list.length}.` : "" });
     onDone(next, total, date);
   }
   return (
@@ -400,6 +410,8 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
   const preferred = knownPiece(`${first} ${set.title}`)?.wiki ?? [];
   // Una scheda già salvata ma presa dalla voce sbagliata (la valuta invece della moneta) si rilegge da sola una volta.
   const stale = Boolean(set.info) && preferred.length > 0 && (set.info?.rows.length ?? 0) === 0 && !preferred.some(([, title]) => title === set.info?.title);
+  // Medaglie e pezzi senza valore facciale: una voce cercata per nome sarebbe la biografia o un argomento vicino, non il pezzo.
+  const medal = set.contents.length === 0 && (set.freePieces ?? []).length > 0 && (set.freePieces ?? []).every((piece) => !searchable(piece.description)) && !searchable(set.title);
   const asked = useRef("");
   async function run(pick?: { title: string; lang: "it" | "en" }) {
     setState("busy");
@@ -417,6 +429,13 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
   }
   useEffect(() => {
     // Solo pezzi fuori catalogo: per le 2 euro la scheda c'è già nell'app.
+    if (medal) {
+      if (set.info && asked.current !== set.id) {
+        asked.current = set.id;
+        onInfo(null, null);
+      }
+      return;
+    }
     if ((set.info && !stale) || set.contents.length > 0 || asked.current === set.id || query.length < 8) return;
     asked.current = set.id;
     void run();
@@ -461,11 +480,11 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
         </>
       ) : (
         <p className="mt-1 text-sm text-muted" role="status">
-          {state === "busy" ? "Cerco la voce su Wikipedia…" : state === "none" ? "Non ho trovato una scheda online per questo pezzo. Con «Cerca su Google» apri la ricerca già scritta." : state === "error" ? "Wikipedia non ha risposto. Riprova tra poco." : "Nessuna scheda ancora."}
+          {state === "busy" ? "Cerco la voce su Wikipedia…" : state === "none" ? "Non ho trovato una scheda online per questo pezzo. Con «Cerca su Google» apri la ricerca già scritta." : state === "error" ? "Wikipedia non ha risposto. Riprova tra poco." : medal ? "È una medaglia: non ha una scheda di catalogo. Il valore è quello del metallo: in Modifica scrivi il peso in grammi e i millesimi del punzone (750 = oro 18 carati, 585 = 14, 375 = 9; 925 o 800 per l'argento) e lo calcolo da solo." : "Nessuna scheda ancora."}
         </p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" disabled={state === "busy" || query.length < 8} className="min-h-11 rounded-full px-4 text-sm font-medium text-gold ring-1 ring-gold/60 disabled:opacity-50" onClick={() => run()}>
+        <button type="button" hidden={medal} disabled={state === "busy" || query.length < 8} className="min-h-11 rounded-full px-4 text-sm font-medium text-gold ring-1 ring-gold/60 disabled:opacity-50" onClick={() => run()}>
           {info ? "Aggiorna la scheda" : "Cerca informazioni online"}
         </button>
         <a href={google} target="_blank" rel="noreferrer" className="grid min-h-11 place-items-center rounded-full px-4 text-sm ring-1 ring-line">
@@ -1703,7 +1722,7 @@ export function Cofanetti({
                 subject={{ kind: set.kind, country: set.country, year: set.contents.length === 0 ? (pieceYear(pieces[0]?.description ?? "") ?? set.year) : set.year, title: set.title, search: set.contents.length === 0 ? shopSearchWords({ title: set.title, country: set.country, year: set.year, pieces: pieces.map((piece) => piece.description) }) : "" }}
                 run={cardRun.id === set.id ? cardRun.n : 0}
                 local={localPrice(set, byId)}
-                autoUse={set.contents.length > 0 ? set.grade === "fdc" || set.grade === "fs" : samePieces(pieces)}
+                autoUse={set.contents.length > 0 ? set.grade === "fdc" || set.grade === "fs" : samePieces(pieces) && (searchable(pieces[0]?.description ?? "") || searchable(set.title))}
                 pick={set.grade === "fdc" || set.grade === "fs" ? "median" : "lowest"}
                 onUse={(found) => {
                   const { id: setId, ...rest } = freshSet(set);
