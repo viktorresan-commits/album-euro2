@@ -1575,7 +1575,7 @@ export function Cofanetti({
               ) : (
               <AutoPrices
                 label="Cerca i prezzi online dalla descrizione"
-                subject={{ kind: set.kind, country: set.country, year: set.year, title: set.title, search: set.contents.length === 0 ? shopSearchWords({ title: set.title, country: set.country, year: set.year, pieces: pieces.map((piece) => piece.description) }) : "" }}
+                subject={{ kind: set.kind, country: set.country, year: set.contents.length === 0 ? (pieceYear(pieces[0]?.description ?? "") ?? set.year) : set.year, title: set.title, search: set.contents.length === 0 ? shopSearchWords({ title: set.title, country: set.country, year: set.year, pieces: pieces.map((piece) => piece.description) }) : "" }}
                 run={cardRun.id === set.id ? cardRun.n : 0}
                 local={localPrice(set, byId)}
                 autoUse={(set.value == null || Boolean(set.valueSource)) && (set.contents.length > 0 || samePieces(pieces)) && !goldOnly(set)}
