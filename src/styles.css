@@ -2652,3 +2652,8 @@ button.case-chip-add { color: #00e5ff; background: rgba(14, 30, 58, 0.9); box-sh
 .ord-year:not(.ord-year-on) .coin-spot { opacity: 0.6; }
 .ord-year:not(.ord-year-on) .coin-spot > .coin-spot-coin { opacity: 0.4; filter: grayscale(1); }
 .ord-mark { position: absolute; z-index: 2; top: 6px; right: 6px; min-width: 20px; padding: 0 5px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 18px; color: #00e5ff; background: rgba(0, 229, 255, 0.12); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.45); }
+/* Faccia senza foto ufficiale: un tondo con la sigla del paese, non un piedistallo vuoto */
+.ord-blank { display: grid !important; place-items: center; align-content: center; border-radius: 999px; background: radial-gradient(circle at 35% 30%, #2a4474, #0d1b38 75%); box-shadow: inset 0 0 0 2px rgba(143, 216, 255, 0.45); text-align: center; overflow: hidden; }
+.ord-blank > b { font-size: 15px; line-height: 1; color: #eaf7ff; }
+.ord-blank > i { display: block; margin-top: 2px; padding: 0 5px; font-style: normal; font-size: 6.5px; line-height: 1.05; color: #9db2d6; }
+.ord-year .ord-blank > i, .ord-want .ord-blank > i { display: none; }

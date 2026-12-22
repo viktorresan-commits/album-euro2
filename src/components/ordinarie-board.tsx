@@ -164,7 +164,7 @@ export function OrdinaryBoard({
                 <button type="button" className="block w-full text-left" data-want={row.id} onClick={() => onOpen(row.id)}>
                   <span className="coin-spot">
                     <img className="case-art" src="/piedistallo-oro.webp" alt="" aria-hidden="true" loading="lazy" />
-                    <img className="coin-spot-coin rounded-full bg-cream object-cover" src={ordinaryImg(row.face.id, true) ?? "/coins/common-2007.webp"} alt="" loading="lazy" />
+                    {ordinaryImg(row.face.id, true) ? <img className="coin-spot-coin rounded-full bg-cream object-cover" src={ordinaryImg(row.face.id, true) as string} alt="" loading="lazy" /> : <span className="coin-spot-coin ord-blank" aria-hidden="true"><b>{row.face.code}</b><i>foto non ancora pubblicata</i></span>}
                   </span>
                   <span className="block truncate px-2.5 text-[12.5px] font-semibold text-cream">{row.face.country} <span className="tabular-nums">{row.year}</span></span>
                   <span className="block truncate px-2.5 text-[11px] text-muted tabular-nums">{(row.face.setOnly ?? []).includes(row.year) ? "solo cofanetto" : (row.cat as OrdinaryCat).mintage ? `${shortMintage((row.cat as OrdinaryCat).mintage as number)} pezzi` : "tiratura non nota"}</span>
@@ -192,7 +192,7 @@ export function OrdinaryBoard({
                 <button type="button" aria-expanded={false} className="block w-full text-left" onClick={toggle}>
                   <span className="coin-spot">
                     <img className="case-art" src="/piedistallo-oro.webp" alt="" aria-hidden="true" loading="lazy" />
-                    {front ? <img className={"coin-spot-coin rounded-full bg-cream object-cover" + (ownedYears > 0 ? "" : " opacity-50")} src={front} alt="" loading="lazy" /> : null}
+                    {front ? <img className={"coin-spot-coin rounded-full bg-cream object-cover" + (ownedYears > 0 ? "" : " opacity-50")} src={front} alt="" loading="lazy" /> : <span className="coin-spot-coin ord-blank" aria-hidden="true"><b>{face.code}</b><i>foto non ancora pubblicata</i></span>}
                   </span>
                   <span className="block px-2.5 pb-2.5">
                     <span className="flex items-center gap-1.5">
@@ -261,7 +261,7 @@ export function OrdinaryBoard({
                           <span className="ord-mark" aria-hidden="true">{on ? "✓" : "+"}</span>
                           <span className="coin-spot">
                             <img className="case-art" src="/piedistallo-oro.webp" alt="" aria-hidden="true" loading="lazy" />
-                            {front ? <img className="coin-spot-coin rounded-full bg-cream object-cover" src={front} alt="" loading="lazy" /> : null}
+                            {front ? <img className="coin-spot-coin rounded-full bg-cream object-cover" src={front} alt="" loading="lazy" /> : <span className="coin-spot-coin ord-blank" aria-hidden="true"><b>{face.code}</b><i>foto non ancora pubblicata</i></span>}
                           </span>
                           <span className="block text-[13px] font-bold tabular-nums text-cream">{item}</span>
                           <span className="block text-[12.5px] leading-tight font-semibold tabular-nums text-gold">{cat ? formatEUR(cat.price) : "—"}</span>
