@@ -990,3 +990,38 @@ a[class*="ring-gold"] {
 .plus-coin:active {
   transform: scale(0.95);
 }
+
+/* Indicatore olografico: arco ciano-blu con alone, tacche e punta luminosa. */
+.holo-gauge-value {
+  text-shadow: 0 0 12px rgba(0, 229, 255, 0.4);
+}
+
+.home-ring,
+.home-ring-glow {
+  animation: ring-fill 0.9s cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+
+.home-ring {
+  filter: none;
+}
+
+.home-ring-glow {
+  filter: blur(4px);
+}
+
+.home-ring-tip {
+  animation: tip-in 0.3s ease-out 0.75s both;
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-ring-glow,
+  .home-ring-tip {
+    animation: none;
+  }
+}

@@ -88,21 +88,44 @@ export function HomeHero({
     <section className="home-hero mb-4" aria-label="La tua collezione">
       <div className="home-card relative overflow-hidden rounded-3xl p-4 ring-1 ring-line">
         <div className="flex items-center gap-4">
-          <div className="relative size-[124px] shrink-0">
-            <svg viewBox="0 0 124 124" className="size-full -rotate-90" aria-hidden="true">
+          <div className="holo-gauge relative size-[136px] shrink-0">
+            <svg viewBox="0 0 136 136" className="size-full" aria-hidden="true">
               <defs>
                 <linearGradient id="home-ring" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="#00e5ff" />
-                  <stop offset="1" stopColor="#2979ff" />
+                  <stop offset="0" stopColor="#2979ff" />
+                  <stop offset="0.5" stopColor="#00b0ff" />
+                  <stop offset="1" stopColor="#00e5ff" />
                 </linearGradient>
+                <radialGradient id="home-halo">
+                  <stop offset="0" stopColor="rgba(0,229,255,0.17)" />
+                  <stop offset="1" stopColor="rgba(0,229,255,0)" />
+                </radialGradient>
               </defs>
-              <circle cx="62" cy="62" r="52" fill="none" stroke="rgba(169,184,218,0.16)" strokeWidth="10" />
-              <circle className="home-ring" cx="62" cy="62" r="52" fill="none" stroke="url(#home-ring)" strokeWidth="10" strokeLinecap="round" strokeDasharray={ring} strokeDashoffset={ring * (1 - share)} style={{ ["--ring" as string]: String(ring) }} />
+              <circle cx="68" cy="68" r="58" fill="url(#home-halo)" />
+              {/* Anello esterno tratteggiato e tacche da cronometro */}
+              <circle cx="68" cy="68" r="61" fill="none" stroke="rgba(0,229,255,0.2)" strokeWidth="1" strokeDasharray="4.8 5.85" />
+              {Array.from({ length: 36 }, (_, i) => {
+                const angle = (i * 10 * Math.PI) / 180;
+                const major = i % 3 === 0;
+                // Le due tacche orizzontali finirebbero sotto la scritta «completo».
+                if (i === 0 || i === 18) return null;
+                const from = 43;
+                const to = 52 - (major ? 14.5 : 12);
+                return <line key={i} x1={68 + from * Math.cos(angle)} y1={68 + from * Math.sin(angle)} x2={68 + to * Math.cos(angle)} y2={68 + to * Math.sin(angle)} stroke={major ? "rgba(0,229,255,0.45)" : "rgba(142,164,200,0.22)"} strokeWidth={major ? 1.5 : 1} strokeLinecap="round" />;
+              })}
+              <circle cx="68" cy="68" r="52" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="10" />
+              {share > 0 ? (
+                <g transform="rotate(-90 68 68)">
+                  <circle className="home-ring-glow" cx="68" cy="68" r="52" fill="none" stroke="rgba(0,229,255,0.53)" strokeWidth="13" strokeLinecap="round" strokeDasharray={ring} strokeDashoffset={ring * (1 - share)} style={{ ["--ring" as string]: String(ring) }} />
+                  <circle className="home-ring" cx="68" cy="68" r="52" fill="none" stroke="url(#home-ring)" strokeWidth="10" strokeLinecap="round" strokeDasharray={ring} strokeDashoffset={ring * (1 - share)} style={{ ["--ring" as string]: String(ring) }} />
+                  <circle className="home-ring-tip" cx={68 + 52 * Math.cos(2 * Math.PI * share)} cy={68 + 52 * Math.sin(2 * Math.PI * share)} r="3.8" fill="#f4f8ff" />
+                </g>
+              ) : null}
             </svg>
             <div className="absolute inset-0 grid place-items-center text-center">
               <div>
-                <div className="font-display text-[30px] leading-none text-cyan tabular-nums">{pct}%</div>
-                <div className="mt-1 text-[11px] tracking-[0.14em] text-muted uppercase">completo</div>
+                <div className="holo-gauge-value text-[26px] leading-none font-bold tracking-[-0.5px] text-cream tabular-nums">{pct}%</div>
+                <div className="mt-[5px] text-[9px] font-bold tracking-[1.3px] text-cyan uppercase">completo</div>
               </div>
             </div>
           </div>
