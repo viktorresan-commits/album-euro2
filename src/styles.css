@@ -2463,3 +2463,38 @@ span.bg-gold:empty {
 .glass-case-stage .holo-coin, .glass-case-stage img:not(.case-art) { filter: drop-shadow(0 7px 7px rgba(2, 8, 24, 0.6)); }
 .glass-case .glass-case-stage { height: 130px !important; display: grid; place-items: center; overflow: hidden; }
 .glass-case-stage > :not(.case-art) { width: 68px !important; height: 68px !important; margin-top: -14px !important; }
+
+/* Versione 81: le monete in teca di vetro con fascio di luce, come nel mockup del catalogo */
+.album-grid > .coin-case {
+  display: flex; flex-direction: column; overflow: hidden; border-radius: 16px;
+  background: linear-gradient(180deg, rgba(20, 44, 88, 0.92), rgba(10, 24, 52, 0.94));
+  box-shadow: inset 0 0 0 1px rgba(143, 216, 255, 0.34), 0 8px 22px -12px rgba(0, 0, 0, 0.8);
+}
+.coin-case-stage { position: relative; aspect-ratio: 142 / 112; display: grid; place-items: center; overflow: hidden; }
+.coin-case-stage > img.case-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.coin-case-coin { position: relative; z-index: 1; display: grid; place-items: center; margin-top: -12%; border-radius: 999px; filter: drop-shadow(0 9px 8px rgba(2, 8, 24, 0.65)); }
+.coin-case-coin > * { width: 54% !important; height: auto !important; aspect-ratio: 1; }
+.coin-case-coin { width: 100%; }
+.coin-case[data-owned="0"] .coin-case-coin { filter: none; opacity: 0.55; }
+.coin-case[data-owned="0"] .case-art { opacity: 0.6; }
+.case-chip {
+  position: absolute; z-index: 2; top: 7px; left: 7px; display: inline-flex; align-items: center; gap: 4px; min-height: 26px;
+  padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #eaf7ff;
+  background: rgba(8, 24, 52, 0.82); box-shadow: inset 0 0 0 1px rgba(143, 216, 255, 0.6);
+}
+button.case-chip { min-height: 30px; }
+button.case-chip::after { content: ""; position: absolute; inset: -9px; }
+.coin-case-text { display: block; width: 100%; padding: 8px 10px 10px; text-align: left; }
+.rarity-pill { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: #cfe2ff; background: rgba(120, 150, 200, 0.2); box-shadow: inset 0 0 0 1px rgba(160, 190, 235, 0.45); white-space: nowrap; }
+.rarity-pill[data-r="4"], .rarity-pill[data-r="5"] { color: #f5d076; background: rgba(245, 208, 118, 0.12); box-shadow: inset 0 0 0 1px rgba(245, 208, 118, 0.6); }
+.rarity-pill[data-r="3"] { color: #d9d2ff; background: rgba(120, 110, 220, 0.25); box-shadow: inset 0 0 0 1px rgba(170, 160, 255, 0.55); }
+/* Scheda moneta: lampada, fascio e piedistallo dietro la moneta al posto dell'alone */
+.coin-stage-3d { isolation: isolate; }
+.coin-stage-3d::after { content: none !important; }
+.coin-stage-3d::before {
+  content: "" !important; display: block !important; position: absolute; z-index: -1; left: 50%; top: -34px; width: 330px; height: 318px; transform: translateX(-50%);
+  background: url("/fascio-ciano.webp") center / 100% 100% no-repeat !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; opacity: 1 !important; animation: none !important; filter: none !important; pointer-events: none;
+}
+.coin-case-coin { margin-top: -5%; }
+.coin-case-coin > * { width: 47% !important; }
+.coin-stage-3d::before { top: -22px; }

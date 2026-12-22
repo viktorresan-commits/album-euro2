@@ -340,15 +340,30 @@ export function AlbumApp() {
 	const customCoins = useCollection((s) => s.customCoins ?? []);
 	const sets = useCollection((s) => s.sets ?? []);
 	useEffect(() => {
+		let done = [];
+		try {
+			done = JSON.parse(window.localStorage.getItem("album:sets:messe") || "[]");
+		} catch {}
+		const seen = new Set(Array.isArray(done) ? done : []);
+		let changed = false;
 		for (const set of sets) {
 			for (const raw of set.contents ?? []) {
 				const id = String(raw).split("@")[0];
 				if (!id) continue;
+				const key = `${set.id}:${id}`;
+				if (seen.has(key)) continue;
+				seen.add(key);
+				changed = true;
 				const cur = holdings[id];
 				if (cur && cur.qty > 0) continue;
 				setQty(id, 1);
 				if (set.grade) setGrade(id, set.grade);
 			}
+		}
+		if (changed) {
+			try {
+				window.localStorage.setItem("album:sets:messe", JSON.stringify([...seen].slice(-4000)));
+			} catch {}
 		}
 	}, [sets, holdings, setQty, setGrade]);
 	const addCustom = useCollection((s) => s.addCustom);
@@ -842,7 +857,7 @@ export function AlbumApp() {
 /** Intestazione di gruppo: anno o paese, con quante ne hai. */
 function GroupHead({ label, code, owned, all, wide, open, onToggle }) {
 	return (
-		<li className={(wide ? "col-span-3 " : "") + "group-head mt-2 first:mt-0"} data-group={label} data-open={open ? "1" : "0"}>
+		<li className={(wide ? "col-span-2 " : "") + "group-head mt-2 first:mt-0"} data-group={label} data-open={open ? "1" : "0"}>
 			<button type="button" aria-expanded={open} className="flex min-h-12 w-full flex-wrap items-end justify-between gap-x-3 gap-y-2 text-left" onClick={onToggle}>
 				<h2 className="flex items-center gap-2 font-display text-[22px] leading-none">
 					{code ? <Flag code={code} className="h-4 w-6" /> : null}
@@ -1018,7 +1033,7 @@ function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setB
 								{coins.length} monet{coins.length === 1 ? "a" : "e"}, {sort === "valore" ? "dalla più cara" : "dalla più rara"}
 							</p>
 						)}
-						<ul className={vetrina ? "album-grid mt-4 grid grid-cols-3 gap-x-2.5 gap-y-[18px]" : "mt-3"}>
+						<ul className={vetrina ? "album-grid mt-4 grid grid-cols-2 gap-3" : "mt-3"}>
 							{visible.flatMap((coin) => {
 								if (coin.__head) {
 									const stat = stats.get(coin.__head);
@@ -1057,43 +1072,35 @@ function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setB
 								}
 								const code = coin.medal ? "Med" : coin.code || coin.country.slice(0, 2).toUpperCase();
 								items.push(
-									<li key={coin.id} className="album-tile min-w-0">
-										<div className="relative mx-auto size-24">
-											<button type="button" className="grid size-24 place-items-center rounded-full" aria-label={`Apri ${coin.title}`} onClick={() => onOpen(coin.id)}>
-												{owned ? (
-													<CoinFace id={coin.id} alt="" owned className="size-[88px]" sizes="88px" mark={coin.custom ? (coin.medal ? "Med" : formatFace(coin.face).replace(/\s*€/, "")) : void 0} />
-												) : (
-													<span className="coin-hole">
-														<CoinFace id={coin.id} alt="" owned={false} className="coin-ghost size-[84px]" sizes="84px" mark={coin.custom ? code : void 0} />
-													</span>
-												)}
+									<li key={coin.id} className="coin-case min-w-0" data-owned={owned ? "1" : "0"}>
+										<div className="coin-case-stage">
+											<img className="case-art" src="/teca-ciano.webp" alt="" aria-hidden="true" draggable={false} loading="lazy" />
+											<button type="button" className="coin-case-coin" aria-label={`Apri ${coin.title}`} onClick={() => onOpen(coin.id)}>
+												<CoinFace id={coin.id} alt="" owned={owned} className={"size-[92px]" + (owned ? "" : " coin-ghost")} sizes="92px" mark={coin.custom ? (coin.medal ? "Med" : owned ? formatFace(coin.face).replace(/\s*€/, "") : code) : void 0} />
 											</button>
 											{owned ? (
-												<OwnedBadge qty={qty} />
+												<span className="case-chip" data-in="1">
+													In album {qty > 1 ? <b className="tabular-nums">×{qty}</b> : <Check className="size-3.5" strokeWidth={2.4} aria-hidden="true" />}
+												</span>
 											) : (
-												<button type="button" className="absolute -right-2 -bottom-2 grid size-10 place-items-center rounded-full bg-[#16264f] text-gold ring-1 ring-line" aria-label={`Segna ${coin.title} in album`} onClick={(event) => {
-													// Festa breve sulla casella: la moneta gira e parte un anello d'oro. Solo per quella appena aggiunta.
-													const tile = event.currentTarget.closest("li");
-													if (tile) {
-														tile.setAttribute("data-burst", "");
-														window.setTimeout(() => tile.removeAttribute("data-burst"), 1000);
-													}
-													onQty(coin.id, 1);
-												}}>
-													<Plus className="size-4" strokeWidth={2.2} aria-hidden="true" />
+												<button type="button" className="case-chip" aria-label={`Segna ${coin.title} in album`} onClick={() => onQty(coin.id, 1)}>
+													<Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" /> Aggiungi
 												</button>
 											)}
 										</div>
-										<button type="button" tabIndex={-1} aria-hidden="true" className={"mt-1.5 flex w-full min-w-0 flex-col items-center gap-0.5 text-center text-xs leading-tight " + (owned ? "text-cream" : "text-muted-2")} onClick={() => onOpen(coin.id)}>
-											<span className="w-full truncate text-muted">{coin.country}</span>
-											<span className={"line-clamp-2 min-h-[2.5em] w-full text-[13px] font-medium " + (owned ? "text-cream" : "text-muted")}>{coin.title}</span>
-											<span className="w-full truncate tabular-nums text-gold">{vetrinaMeta(coin, h)}</span>
+										<button type="button" tabIndex={-1} aria-hidden="true" className="coin-case-text" onClick={() => onOpen(coin.id)}>
+											<span className="block truncate text-[15px] leading-tight font-bold text-white">{coin.country} <span className="tabular-nums">{coin.year}</span></span>
+											<span className="mt-0.5 line-clamp-2 block min-h-[2.5em] text-[12.5px] leading-tight text-muted">{coin.title}</span>
+											<span className="mt-2 flex items-center justify-between gap-1">
+												{coin.medal ? <span className="rarity-pill">Medaglia</span> : rarityOf(coin.mintage) ? <span className="rarity-pill" data-r={rarityOf(coin.mintage)}>{RARITY_NAME[rarityOf(coin.mintage)]}</span> : <span />}
+												{coin.medal ? null : <span className="gold-pill !px-2 !py-0.5 text-[12.5px] font-bold text-gold tabular-nums">{formatEUR(quotedUnit(coin, h, h.grade).price)}</span>}
+											</span>
 										</button>
 									</li>,
 								);
 								return items;
 							})}
-							{visible.length < display.length ? <li ref={sentinel} className={(vetrina ? "col-span-3 " : "") + "h-8"} aria-hidden="true" /> : null}
+							{visible.length < display.length ? <li ref={sentinel} className={(vetrina ? "col-span-2 " : "") + "h-8"} aria-hidden="true" /> : null}
 						</ul>
 					</>
 				)
