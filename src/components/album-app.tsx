@@ -21,7 +21,7 @@ import { FACTS, formatIssued, MINT_CITY } from "@/data/facts";
 import { formatMintage, RARITY_NAME, rarityDetail, rarityOf } from "@/data/rarity";
 import { Flag } from "@/components/flags";
 import { HomeHero } from "@/components/home-hero";
-import { SET_KINDS } from "@/lib/collection";
+import { SET_KINDS, orderFaces } from "@/lib/collection";
 import { MappaEuro } from "@/components/mappa-euro";
 import { OrdinaryBoard } from "@/components/ordinarie-board";
 import { Cofanetti } from "@/components/cofanetti";
@@ -486,7 +486,7 @@ export function AlbumApp() {
 	// Cofanetti in home: dal più recente, con la prima moneta come copertina e quanto aggiungono al totale.
 	const homeBoxes = useMemo(() => [...sets].sort((x, y) => y.year - x.year || x.title.localeCompare(y.title, "it")).map((set) => {
 		const pieces = set.freePieces ?? [];
-		const faces = [...set.contents.map((raw) => `/coins/sm/${String(raw).split("@")[0]}.webp`), ...pieces.filter((piece) => piece.thumb).map((piece) => piece.thumb)];
+		const faces = orderFaces([...set.contents.map((raw) => ({ key: raw, src: `/coins/sm/${String(raw).split("@")[0]}.webp` })), ...pieces.filter((piece) => piece.thumb).map((piece) => ({ key: piece.id, src: piece.thumb }))], set.faceOrder).map((face) => face.src);
 		const count = set.contents.length + pieces.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0);
 		return {
 			id: set.id,

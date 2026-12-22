@@ -182,7 +182,19 @@ export type CoinSet = {
   history?: SetPoint[];
   /** Scheda letta online (Wikipedia): titolo della voce, inizio del testo, righe tecniche. */
   info?: SetInfo;
+  /** Ordine scelto delle monete in vetrina: id di catalogo o id del pezzo libero, la prima è in primo piano. */
+  faceOrder?: string[];
 };
+
+/** Mette le monete nell'ordine scelto; quelle non elencate restano dopo, nel loro ordine. */
+export function orderFaces<T extends { key: string }>(faces: T[], order?: string[]): T[] {
+  if (!order || order.length === 0) return faces;
+  const rank = (key: string) => {
+    const at = order.indexOf(key);
+    return at < 0 ? order.length : at;
+  };
+  return faces.map((face, index) => ({ face, index })).sort((a, b) => rank(a.face.key) - rank(b.face.key) || a.index - b.index).map((row) => row.face);
+}
 
 export type SetInfo = { title: string; url: string; text: string; rows: [string, string][]; lang: "it" | "en"; date: string; others: { title: string; lang: "it" | "en" }[] };
 
@@ -362,6 +374,7 @@ function normalizeSet(row: CoinSet): CoinSet {
       .map((item) => ({ date: item.date, price: Math.round(item.price * 100) / 100, source: String(item.source ?? "").trim().slice(0, 80) }))
       .slice(-60),
     ...(cleanInfo(row.info) ? { info: cleanInfo(row.info) as SetInfo } : {}),
+    ...(Array.isArray(row.faceOrder) && row.faceOrder.length > 0 ? { faceOrder: row.faceOrder.filter((item) => typeof item === "string").slice(0, 60) } : {}),
   };
 }
 

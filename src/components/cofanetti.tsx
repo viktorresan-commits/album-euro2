@@ -22,6 +22,7 @@ import { formatEUR } from "@/data/values";
 import {
   SET_KINDS,
   isLooseKind,
+  orderFaces,
   useCollection,
   type CoinSet,
   type SetInfo,
@@ -89,6 +90,36 @@ function money(raw: string): number | null {
   const n = Number(text);
   if (!Number.isFinite(n) || n < 0 || n > 100000) return null;
   return Math.round(n * 100) / 100;
+}
+
+/**
+ * Campo numerico che tiene il testo come lo scrivi: «6,» o «6.» restano sullo schermo mentre finisci di scrivere «6,2».
+ * Il numero letto va fuori a ogni tasto; il testo si riallinea al valore solo quando il campo non è in uso.
+ */
+function NumInput({ id, value, parse, onValue, mode = "decimal", className, placeholder }: { id: string; placeholder?: string; value: number | null; parse: (raw: string) => number | null; onValue: (value: number | null) => void; mode?: "decimal" | "numeric"; className: string }) {
+  const show = (n: number | null) => (n == null ? "" : String(n).replace(".", ","));
+  const [text, setText] = useState(show(value));
+  const busy = useRef(false);
+  useEffect(() => {
+    if (!busy.current && parse(text) !== value) setText(show(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- si riallinea solo quando cambia il valore da fuori
+  }, [value]);
+  return (
+    <input
+      id={id}
+      inputMode={mode}
+      placeholder={placeholder}
+      value={text}
+      onFocus={() => { busy.current = true; }}
+      onBlur={() => { busy.current = false; setText(show(parse(text))); }}
+      onChange={(event) => {
+        const raw = event.target.value.replace(mode === "numeric" ? /[^0-9]/g : /[^0-9.,]/g, "");
+        setText(raw);
+        onValue(parse(raw));
+      }}
+      className={className}
+    />
+  );
 }
 
 function grams(raw: string): number | null {
@@ -409,7 +440,131 @@ function silverGrams(set: { contents: string[]; freePieces?: FreePiece[] }): num
 }
 
 /** Scheda di un solo pezzo di una raccolta (per esempio la 500 lire del 1959): moneta 3D con le tue foto, valore, dati. */
-function PieceCard({ set, piece, metal, note, onBack, onPhoto, onFront }: { set: CoinSet; piece: FreePiece; metal: MetalBook; note: string; onBack: () => void; onPhoto: (side: "fronte" | "retro") => void; onFront: () => void }) {
+/** Parole per cercare una voce nei negozi quando lo chiedi tu dalla sua scheda: valore e anno se ci sono, altrimenti paese, anno e nome proprio. */
+function pieceWords(piece: FreePiece, set: { country: string; year: number }): string | null {
+  const year = pieceYear(piece.description) ?? (set.year > 0 ? set.year : null);
+  if (searchable(piece.description)) return shopSearchWords({ title: piece.description.replace(/\bcent\b/i, ""), country: set.country, year });
+  if (year == null) return null;
+  const drop = new Set(`${set.country} proof fondo specchio divisionale serie moneta monete anniversario nascita morte bicentenario centenario`.toLowerCase().split(/\s+/));
+  const proper = piece.description.split(/[^A-Za-zÀ-ÿ]+/).filter((word) => word.length >= 4 && /^[A-ZÀ-Ý]/.test(word) && !drop.has(word.toLowerCase()));
+  if (proper.length === 0) return null;
+  return shopSearchWords({ title: proper[proper.length - 1], country: set.country, year });
+}
+
+/** Le monete in alto nella scheda: tieni premuta una moneta e trascinala a destra o a sinistra per cambiare l'ordine. */
+function FaceRow({ faces, onOrder }: { faces: { key: string; src: string }[]; onOrder: (keys: string[]) => void }) {
+  const [drag, setDrag] = useState<{ key: string; dx: number } | null>(null);
+  const hold = useRef<{ key: string; x: number; y: number; timer: number; on: boolean } | null>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const stop = () => {
+    if (hold.current) window.clearTimeout(hold.current.timer);
+    hold.current = null;
+    setDrag(null);
+  };
+  useEffect(() => stop, []);
+  return (
+    <div ref={row} className="face-row flex items-center justify-center" data-face-row={faces.map((face) => face.key).join("|")}>
+      {faces.map((face, index) => {
+        const mine = drag?.key === face.key;
+        return (
+          <img
+            key={face.key}
+            src={face.src}
+            alt=""
+            draggable={false}
+            data-face={face.key}
+            className={"coin-hero rounded-full bg-cream object-cover " + (faces.length === 1 ? "size-36" : "size-28") + (index > 0 ? " -ml-9" : "")}
+            style={{ zIndex: mine ? 9 : 3 - index, transform: mine ? `translateX(${drag.dx}px) scale(1.1)` : undefined, transition: mine ? "none" : "transform 0.18s", touchAction: faces.length > 1 ? "pan-y" : undefined }}
+            onContextMenu={(event) => event.preventDefault()}
+            onPointerDown={(event) => {
+              if (faces.length < 2) return;
+              const target = event.currentTarget;
+              const id = event.pointerId;
+              const timer = window.setTimeout(() => {
+                if (!hold.current) return;
+                hold.current.on = true;
+                try {
+                  target.setPointerCapture(id);
+                  navigator.vibrate?.(15);
+                } catch {
+                  // senza cattura del puntatore il trascinamento funziona lo stesso finché il dito resta sulla moneta
+                }
+                setDrag({ key: face.key, dx: 0 });
+              }, 300);
+              hold.current = { key: face.key, x: event.clientX, y: event.clientY, timer, on: false };
+            }}
+            onPointerMove={(event) => {
+              const now = hold.current;
+              if (!now || now.key !== face.key) return;
+              if (!now.on) {
+                // Il dito si è mosso prima del tempo: è uno scorrimento, non un trascinamento.
+                if (Math.abs(event.clientX - now.x) + Math.abs(event.clientY - now.y) > 10) stop();
+                return;
+              }
+              setDrag({ key: face.key, dx: event.clientX - now.x });
+            }}
+            onPointerUp={(event) => {
+              const now = hold.current;
+              if (now?.on && row.current) {
+                const others = [...row.current.querySelectorAll<HTMLImageElement>("img[data-face]")].filter((img) => img.dataset.face !== face.key);
+                const at = others.filter((img) => { const box = img.getBoundingClientRect(); return box.left + box.width / 2 < event.clientX; }).length;
+                const keys = others.map((img) => img.dataset.face as string);
+                keys.splice(at, 0, face.key);
+                if (keys.join("|") !== faces.map((item) => item.key).join("|")) onOrder(keys);
+              }
+              stop();
+            }}
+            onPointerCancel={stop}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function PieceCard({ set, piece, metal, note, onBack, onPhoto, onFront, onPiece }: { set: CoinSet; piece: FreePiece; metal: MetalBook; note: string; onBack: () => void; onPhoto: (side: "fronte" | "retro") => void; onFront: () => void; onPiece: (patch: Partial<FreePiece>) => void }) {
+  const [name, setName] = useState(piece.description);
+  const [look, setLook] = useState<{ busy: boolean; text: string; info: { title: string; url: string; text: string } | null }>({ busy: false, text: "", info: null });
+  useEffect(() => {
+    setName(piece.description);
+    setLook({ busy: false, text: "", info: null });
+  }, [piece.id, piece.description]);
+  async function lookUp() {
+    const words = pieceWords(piece, set);
+    if (!words) {
+      setLook({ busy: false, text: "Dal nome non si capisce che moneta è. Scrivi valore e anno, per esempio «2 euro Italia 2016», poi cerca di nuovo.", info: null });
+      return;
+    }
+    setLook({ busy: true, text: `Cerco «${words}»…`, info: null });
+    const mintState = set.grade === "fdc" || set.grade === "fs";
+    let text = "";
+    try {
+      const result = await findPrices({ data: { kind: "altro", country: set.country, year: pieceYear(piece.description) ?? set.year, title: piece.description, extras: "", id: "", search: words } });
+      // Un annuncio caro quanto il cofanetto è del cofanetto intero, non di questa voce.
+      const cap = set.value != null && set.contents.length + (set.freePieces ?? []).length > 1 ? set.value * 0.8 : Infinity;
+      const prices = result.ok ? result.listings.map((row) => row.price).filter((price) => price > 0 && price < cap).sort((a, b) => a - b) : [];
+      if (result.ok && prices.length > 0) {
+        const mid = prices.length % 2 ? prices[(prices.length - 1) / 2] : Math.round(((prices[prices.length / 2 - 1] + prices[prices.length / 2]) / 2) * 100) / 100;
+        const sites = [...new Set(result.listings.map((row) => row.site))].slice(0, 2).join(", ") || "ricerca online";
+        onPiece({ low: prices[0], mid, value: mintState ? mid : prices[0], valueDate: result.asOf, valueSource: `${sites}, ${mintState ? `mediana di ${prices.length}` : `più basso di ${prices.length}`}`.slice(0, 80) });
+        text = `Prezzo trovato su ${prices.length} annunci.`;
+      } else {
+        text = searchable(piece.description) ? "Nessun annuncio per questa voce nei negozi che riesco a leggere." : "Nessun annuncio per questa voce. Se nel nome manca il valore (per esempio «5 euro»), aggiungilo e riprova.";
+      }
+    } catch {
+      text = "La ricerca dei prezzi non ha risposto. Riprova tra poco.";
+    }
+    let info: { title: string; url: string; text: string } | null = null;
+    try {
+      const found = await lookupInfo(infoQuery(piece.description, ""), undefined, knownPiece(piece.description)?.wiki ?? []);
+      // Si mostra solo una voce il cui titolo nomina la moneta: una parola del nome o la sua valuta. Altrimenti meglio niente.
+      const words = piece.description.toLowerCase().split(/[^a-zà-ù]+/).filter((word) => word.length >= 4);
+      if (found && words.some((word) => found.title.toLowerCase().includes(word))) info = { title: found.title, url: found.url, text: found.text };
+    } catch {
+      info = null;
+    }
+    setLook({ busy: false, text: info ? text : `${text} Su Wikipedia non c'è una voce sicura per questo nome.`, info });
+  }
   const known = knownPiece(piece.description);
   const kind = piece.metal !== "altro" ? piece.metal : (known?.metal ?? null);
   const weight = piece.weight ?? known?.weight ?? null;
@@ -452,8 +607,8 @@ function PieceCard({ set, piece, metal, note, onBack, onPhoto, onFront }: { set:
           <button type="button" className="min-h-10 rounded-full px-4 text-sm text-gold ring-1 ring-gold/60" onClick={() => onPhoto("retro")}>
             {piece.thumbBack ? "Cambia il retro" : "Aggiungi il retro"}
           </button>
-          {piece.thumb && (set.freePieces ?? []).length > 1 ? (
-            (set.freePieces ?? [])[0]?.id === piece.id ? (
+          {piece.thumb && (set.freePieces ?? []).length + set.contents.length > 1 ? (
+            orderFaces([...set.contents.map((key) => ({ key })), ...(set.freePieces ?? []).filter((row) => row.thumb).map((row) => ({ key: row.id }))], set.faceOrder)[0]?.key === piece.id ? (
               <span className="inline-flex min-h-10 items-center rounded-full px-4 text-sm text-cyan" data-front="1">In primo piano</span>
             ) : (
               <button type="button" className="min-h-10 rounded-full px-4 text-sm text-cyan ring-1 ring-cyan/50" data-front="0" onClick={onFront}>
@@ -493,7 +648,28 @@ function PieceCard({ set, piece, metal, note, onBack, onPhoto, onFront }: { set:
           {known ? <p className="mt-2 text-xs text-muted">Peso e titolo sono quelli del tipo «{known.name}».</p> : null}
         </section>
       ) : null}
-      <p className="mt-4 pb-4 text-xs leading-relaxed text-muted">Lo stato (circolato o fior di conio) e i prezzi si cambiano dalla scheda della raccolta; descrizione, quantità e peso da Modifica.</p>
+      <section className="mt-5 border-t border-line pt-4" aria-label="Nome e ricerca">
+        <label className="block text-[13px] text-muted" htmlFor={`nome-${piece.id}`}>Nome della voce: scrivi valore e anno, così la ricerca la trova</label>
+        <div className="mt-1.5 flex gap-2">
+          <input id={`nome-${piece.id}`} value={name} onChange={(event) => setName(event.target.value)} placeholder="2 euro Italia 2016" className="min-h-11 min-w-0 flex-1 rounded-xl bg-surface px-3 text-[15px] text-cream ring-1 ring-line outline-none focus:ring-gold" />
+          <button type="button" className="min-h-11 shrink-0 rounded-xl px-3 text-sm text-cyan ring-1 ring-cyan/50 disabled:opacity-40" disabled={name.trim() === piece.description.trim() || name.trim() === ""} data-piece-rename="1" onClick={() => onPiece({ description: name.trim() })}>
+            Salva
+          </button>
+        </div>
+        <button type="button" className="mt-3 min-h-11 w-full rounded-full bg-gold px-4 text-sm font-semibold text-ink disabled:opacity-60" disabled={look.busy} data-piece-search="1" onClick={() => void lookUp()}>
+          {look.busy ? "Cerco…" : "Cerca prezzo e informazioni"}
+        </button>
+        {look.text ? <p className="mt-2 text-sm leading-relaxed text-cream" role="status">{look.text}</p> : null}
+        {look.info ? (
+          <div className="mt-3">
+            <p className="text-[15px] font-semibold text-cream">{look.info.title}</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted">{look.info.text}</p>
+            <a className="mt-1 inline-block text-sm text-cyan underline" href={look.info.url} target="_blank" rel="noreferrer">Leggi su Wikipedia</a>
+          </div>
+        ) : null}
+        <a className="mt-2 inline-block text-sm text-cyan underline" href={`https://www.google.com/search?q=${encodeURIComponent(`${piece.description} ${set.country} ${pieceYear(piece.description) ? "" : set.year > 0 ? set.year : ""} moneta`.replace(/\s+/g, " ").trim())}`} target="_blank" rel="noreferrer">Cerca su Google</a>
+      </section>
+      <p className="mt-4 pb-4 text-xs leading-relaxed text-muted">Lo stato (circolato o fior di conio) si cambia dalla scheda della raccolta; quantità e peso da Modifica.</p>
     </div>
   );
 }
@@ -1351,25 +1527,11 @@ export function Cofanetti({
           </label>
           <label className="mt-3 block text-sm font-medium" htmlFor="cf-pagata">
             Pagata
-            <input
-              id="cf-pagata"
-              inputMode="decimal"
-              value={draft.paid ?? ""}
-              placeholder="spesa totale"
-              onChange={(event) => setDraft({ ...draft, paid: money(event.target.value) })}
-              className={control}
-            />
+            <NumInput id="cf-pagata" value={draft.paid ?? null} parse={money} onValue={(n) => setDraft({ ...draft, paid: n })} placeholder="spesa totale" className={control} />
           </label>
           <label className="mt-3 block text-sm font-medium" htmlFor="cf-vale">
             Vale secondo me
-            <input
-              id="cf-vale"
-              inputMode="decimal"
-              value={draft.value ?? ""}
-              placeholder="per un cofanetto"
-              onChange={(event) => setDraft({ ...draft, value: money(event.target.value), valueSource: "", valueDate: "" })}
-              className={control}
-            />
+            <NumInput id="cf-vale" value={draft.value ?? null} parse={money} onValue={(n) => setDraft({ ...draft, value: n, valueSource: "", valueDate: "" })} placeholder="per un cofanetto" className={control} />
           </label>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <label className="block text-sm font-medium" htmlFor="cf-pagata-data">
@@ -1554,13 +1716,7 @@ export function Cofanetti({
                     <div className="mt-3 grid grid-cols-2 gap-2">
                       <label className="block text-sm font-medium" htmlFor={`cf-pz-face-${piece.id}`}>
                         Valore facciale
-                        <input
-                          id={`cf-pz-face-${piece.id}`}
-                          inputMode="decimal"
-                          value={piece.face ?? ""}
-                          onChange={(event) => patchPiece(piece.id, { face: money(event.target.value) })}
-                          className={control}
-                        />
+                        <NumInput id={`cf-pz-face-${piece.id}`} value={piece.face ?? null} parse={money} onValue={(n) => patchPiece(piece.id, { face: n })} className={control} />
                       </label>
                       <label className="block text-sm font-medium" htmlFor={`cf-pz-metal-${piece.id}`}>
                         Metallo
@@ -1583,52 +1739,21 @@ export function Cofanetti({
                     <div className="mt-3 grid grid-cols-2 gap-2">
                       <label className="block text-sm font-medium" htmlFor={`cf-pz-peso-${piece.id}`}>
                         Peso, grammi
-                        <input
-                          id={`cf-pz-peso-${piece.id}`}
-                          inputMode="decimal"
-                          value={piece.weight ?? ""}
-                          onChange={(event) => patchPiece(piece.id, { weight: grams(event.target.value) })}
-                          className={control}
-                        />
+                        <NumInput id={`cf-pz-peso-${piece.id}`} value={piece.weight ?? null} parse={grams} onValue={(n) => patchPiece(piece.id, { weight: n })} className={control} />
                       </label>
                       <label className="block text-sm font-medium" htmlFor={`cf-pz-milli-${piece.id}`}>
                         Millesimi
-                        <input
-                          id={`cf-pz-milli-${piece.id}`}
-                          inputMode="numeric"
-                          value={piece.fineness ?? ""}
-                          onChange={(event) =>
-                            patchPiece(piece.id, { fineness: millesimi(event.target.value) })
-                          }
-                          className={control}
-                        />
+                        <NumInput id={`cf-pz-milli-${piece.id}`} value={piece.fineness ?? null} parse={millesimi} onValue={(n) => patchPiece(piece.id, { fineness: n })} mode="numeric" className={control} />
                       </label>
                     </div>
                     <div className="mt-3 grid grid-cols-2 gap-2">
                       <label className="block text-sm font-medium" htmlFor={`cf-pz-qty-${piece.id}`}>
                         Quantità
-                        <input
-                          id={`cf-pz-qty-${piece.id}`}
-                          inputMode="numeric"
-                          value={piece.qty}
-                          onChange={(event) => {
-                            const n = Math.round(Number(event.target.value));
-                            patchPiece(piece.id, {
-                              qty: Number.isFinite(n) ? Math.max(1, Math.min(99, n)) : 1,
-                            });
-                          }}
-                          className={control}
-                        />
+                        <NumInput id={`cf-pz-qty-${piece.id}`} value={piece.qty} parse={(raw) => { const n = Math.round(Number(raw)); return raw.trim() !== "" && Number.isFinite(n) ? Math.max(1, Math.min(99, n)) : null; }} onValue={(n) => patchPiece(piece.id, { qty: n ?? 1 })} mode="numeric" className={control} />
                       </label>
                       <label className="block text-sm font-medium" htmlFor={`cf-pz-vale-${piece.id}`}>
                         Vale secondo me
-                        <input
-                          id={`cf-pz-vale-${piece.id}`}
-                          inputMode="decimal"
-                          value={piece.value ?? ""}
-                          onChange={(event) => patchPiece(piece.id, { value: money(event.target.value) })}
-                          className={control}
-                        />
+                        <NumInput id={`cf-pz-vale-${piece.id}`} value={piece.value ?? null} parse={money} onValue={(n) => patchPiece(piece.id, { value: n })} className={control} />
                       </label>
                     </div>
                     <label className="mt-3 block text-sm font-medium" htmlFor={`cf-pz-data-${piece.id}`}>
@@ -1751,10 +1876,10 @@ export function Cofanetti({
                 setCardRun((prev) => ({ id: set.id, n: prev.n + 1 }));
               }}>
                 {(() => {
-                  const faces = [
+                  const faces = orderFaces([
                     ...set.contents.map((raw) => ({ key: raw, src: `/coins/sm/${contentId(raw).id}.webp` })),
                     ...pieces.filter((piece) => piece.thumb).map((piece) => ({ key: piece.id, src: piece.thumb as string })),
-                  ];
+                  ], set.faceOrder);
                   const count = set.contents.length + pieces.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0);
                   const shownFaces = faces.slice(0, 3);
                   const metals = [...new Set(pieces.map((piece) => piece.metal).filter((item) => item !== "altro"))];
@@ -1794,19 +1919,23 @@ export function Cofanetti({
               {openId === set.id ? (
                 <BottomSheet title={set.title} onClose={() => { setOpenId(null); setHero(null); setPieceOpen(null); setPhotoNote(""); }} tall>
                   {pieces.some((piece) => piece.id === pieceOpen) ? (
-                    <PieceCard set={set} piece={pieces.find((piece) => piece.id === pieceOpen) as FreePiece} metal={metal} note={photoNote} onBack={() => { setPieceOpen(null); setPhotoNote(""); }} onPhoto={(side) => askPhoto(set.id, pieceOpen as string, side)} onFront={() => {
+                    <PieceCard set={set} piece={pieces.find((piece) => piece.id === pieceOpen) as FreePiece} metal={metal} note={photoNote} onBack={() => { setPieceOpen(null); setPhotoNote(""); }} onPhoto={(side) => askPhoto(set.id, pieceOpen as string, side)} onPiece={(patch) => {
                       const { id: setId, ...rest } = freshSet(set);
-                      const now = rest.freePieces ?? [];
-                      const picked = now.find((row) => row.id === pieceOpen);
-                      if (picked) onUpdate(setId, { ...rest, freePieces: [picked, ...now.filter((row) => row.id !== pieceOpen)] });
+                      onUpdate(setId, { ...rest, freePieces: (rest.freePieces ?? []).map((row) => (row.id === pieceOpen ? { ...row, ...patch } : row)) });
+                    }} onFront={() => {
+                      const { id: setId, ...rest } = freshSet(set);
+                      const keys = [...rest.contents, ...(rest.freePieces ?? []).map((row) => row.id)];
+                      const order = orderFaces(keys.map((key) => ({ key })), rest.faceOrder).map((row) => row.key);
+                      onUpdate(setId, { ...rest, faceOrder: [pieceOpen as string, ...order.filter((key) => key !== pieceOpen)] });
                     }} />
                   ) : null}
                   <div hidden={pieces.some((piece) => piece.id === pieceOpen)}>
                   {(() => {
-                    const faces = [
+                    const allFaces = orderFaces([
                       ...set.contents.map((raw) => ({ key: raw, src: `/coins/${contentId(raw).id}.webp` })),
                       ...pieces.filter((piece) => piece.thumb).map((piece) => ({ key: piece.id, src: piece.thumb as string })),
-                    ].slice(0, 3);
+                    ], set.faceOrder);
+                    const faces = allFaces.slice(0, 3);
                     const count = set.contents.length + pieces.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0);
                     return (
                       <>
@@ -1835,13 +1964,18 @@ export function Cofanetti({
                         })()}
                         <div className={"coin-stage relative -mx-5 -mt-3 min-h-[176px] items-center justify-center px-5 pt-5 pb-9 " + (pieces.some((piece) => piece.id === hero && piece.thumb) || (set.contents.length === 0 && pieces.filter((piece) => piece.thumb).length === 1) ? "hidden" : "flex")}>
                           {faces.length > 0 ? (
-                            faces.map((face, index) => (
-                              <img key={face.key} src={face.src} alt="" className={"coin-hero rounded-full bg-cream object-cover " + (faces.length === 1 ? "size-36" : "size-28") + (index > 0 ? " -ml-9" : "")} style={{ zIndex: 3 - index }} />
-                            ))
+                            <FaceRow
+                              faces={faces}
+                              onOrder={(keys) => {
+                                const { id: setId, ...rest } = freshSet(set);
+                                onUpdate(setId, { ...rest, faceOrder: [...keys, ...allFaces.map((face) => face.key).filter((key) => !keys.includes(key))] });
+                              }}
+                            />
                           ) : (
                             <span className="grid size-28 place-items-center rounded-full bg-ink/60 font-display text-3xl text-gold ring-1 ring-line">{String(set.year).slice(-2)}</span>
                           )}
                         </div>
+                        {faces.length > 1 ? <p className="-mt-6 mb-3 text-center text-[12.5px] text-muted">Tieni premuta una moneta e trascinala per cambiare l'ordine</p> : null}
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
                           <span className="rounded-full bg-gold/15 px-2.5 py-1 font-medium text-gold">{SET_KINDS.find((kind) => kind.id === set.kind)?.label}</span>
                           <span className="tabular-nums">

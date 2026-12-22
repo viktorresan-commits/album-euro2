@@ -129,6 +129,7 @@ const setSchema = z.object({
   valueSource: z.string().optional(),
   valueDate: z.string().optional(),
   history: z.array(z.object({ date: z.string(), price: z.number(), source: z.string() })).optional(),
+  faceOrder: z.array(z.string()).optional(),
   info: z
     .object({
       title: z.string().max(200),
