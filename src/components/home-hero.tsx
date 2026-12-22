@@ -92,9 +92,9 @@ export function HomeHero({
             <svg viewBox="0 0 136 136" className="size-full" aria-hidden="true">
               <defs>
                 <linearGradient id="home-ring" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="#2979ff" />
-                  <stop offset="0.5" stopColor="#00b0ff" />
-                  <stop offset="1" stopColor="#00e5ff" />
+                  <stop offset="0" stopColor="#e3b84a" />
+                  <stop offset="0.5" stopColor="#f5d076" />
+                  <stop offset="1" stopColor="#fff0b8" />
                 </linearGradient>
                 <radialGradient id="home-halo">
                   <stop offset="0" stopColor="rgba(0,229,255,0.17)" />
@@ -118,9 +118,9 @@ export function HomeHero({
               <circle cx="68" cy="68" r="52" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="10" />
               {share > 0 ? (
                 <g transform="rotate(-90 68 68)">
-                  <circle className="home-ring-glow" cx="68" cy="68" r="52" fill="none" stroke="rgba(0,229,255,0.53)" strokeWidth="13" strokeLinecap="round" strokeDasharray={ring} strokeDashoffset={ring * (1 - share)} style={{ ["--ring" as string]: String(ring) }} />
+                  <circle className="home-ring-glow" cx="68" cy="68" r="52" fill="none" stroke="rgba(245,208,118,0.6)" strokeWidth="13" strokeLinecap="round" strokeDasharray={ring} strokeDashoffset={ring * (1 - share)} style={{ ["--ring" as string]: String(ring) }} />
                   <circle className="home-ring" cx="68" cy="68" r="52" fill="none" stroke="url(#home-ring)" strokeWidth="10" strokeLinecap="round" strokeDasharray={ring} strokeDashoffset={ring * (1 - share)} style={{ ["--ring" as string]: String(ring) }} />
-                  <circle className="home-ring-tip" cx={68 + 52 * Math.cos(2 * Math.PI * share)} cy={68 + 52 * Math.sin(2 * Math.PI * share)} r="3.8" fill="#f4f8ff" />
+                  <circle className="home-ring-tip" cx={68 + 52 * Math.cos(2 * Math.PI * share)} cy={68 + 52 * Math.sin(2 * Math.PI * share)} r="3.8" fill="#fff8dc" />
                 </g>
               ) : null}
             </svg>
@@ -222,17 +222,20 @@ export function HomeHero({
           <ul className="home-strip -mx-4 mt-1 flex gap-2 overflow-x-auto px-4 pt-1 pb-2">
             {boxes.slice(0, 12).map((box) => (
               <li key={box.id} className="w-[142px] shrink-0">
-                <button type="button" className="glass-case block h-full w-full rounded-xl text-left" onClick={onBoxes} aria-label={`Apri i cofanetti: ${box.title}`}>
+                <button type="button" className="glass-case flex h-full w-full flex-col justify-start rounded-xl text-left" onClick={onBoxes} aria-label={`Apri i cofanetti: ${box.title}`}>
                   <span className="glass-case-stage">
+                    <span className="case-lamp" aria-hidden="true" />
+                    <span className="case-cone" aria-hidden="true" />
+                    <span className="case-pool" aria-hidden="true" />
                     {box.cover ? (
                       <img src={box.cover} alt="" loading="lazy" className="size-[76px] rounded-full bg-cream object-cover" />
                     ) : (
                       <span className="grid size-[76px] place-items-center rounded-full bg-ink/60 text-xl font-bold text-cyan ring-1 ring-line">{String(box.year).slice(-2)}</span>
                     )}
                   </span>
-                  <span className="block px-2.5 pt-2 pb-2.5">
-                    <span className="line-clamp-3 block min-h-[3.75em] text-[14px] leading-tight font-medium text-cream hyphens-auto [overflow-wrap:break-word]">{box.title}</span>
-                    <span className="mt-1.5 flex min-h-7 flex-wrap items-center justify-between gap-1 text-[13px] text-muted tabular-nums">
+                  <span className="flex flex-1 flex-col px-2.5 pt-2 pb-2.5">
+                    <span className="line-clamp-3 block min-h-[3.75em] text-[14px] leading-tight font-semibold text-white hyphens-auto [overflow-wrap:break-word]">{box.title}</span>
+                    <span className="mt-auto flex min-h-7 flex-wrap items-center justify-between gap-1 pt-1.5 text-[13px] text-muted tabular-nums">
                       {box.year}
                       {box.value != null ? <span className="gold-pill text-[13px] font-bold text-gold">{formatEUR(box.value)}</span> : null}
                     </span>

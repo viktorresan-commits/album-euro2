@@ -90,7 +90,7 @@ export function ProgressRing({ share }: { share: number }) {
             cy="18"
             r={r}
             fill="none"
-            stroke="#00e5ff"
+            stroke="#f5d076"
             strokeWidth="3.5"
             strokeLinecap="round"
             strokeDasharray={`${Math.max(part * len, 2).toFixed(1)} ${len.toFixed(1)}`}
