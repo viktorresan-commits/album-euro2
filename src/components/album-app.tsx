@@ -311,13 +311,6 @@ function Stars({ n }) {
 	});
 }
 /** Riga sotto la moneta in vetrina: stelle di rarità e prezzo. */
-function vetrinaMeta(coin, holding) {
-	if (coin.medal) return "medaglia";
-	const stars = rarityOf(coin.mintage);
-	const price = formatEUR(quotedUnit(coin, holding, holding.grade).price);
-	const withStars = (stars ? "★".repeat(stars) + " · " : "") + price;
-	return withStars.length > 13 ? price : withStars;
-}
 function groupOf(coin) {
 	if (!coin.custom) return coin.country;
 	return coin.year < 2004 ? "Prima del 2004" : "Altre emissioni";
@@ -343,7 +336,9 @@ export function AlbumApp() {
 		let done = [];
 		try {
 			done = JSON.parse(window.localStorage.getItem("album:sets:messe") || "[]");
-		} catch {}
+		} catch {
+			done = [];
+		}
 		const seen = new Set(Array.isArray(done) ? done : []);
 		let changed = false;
 		for (const set of sets) {
@@ -363,7 +358,9 @@ export function AlbumApp() {
 		if (changed) {
 			try {
 				window.localStorage.setItem("album:sets:messe", JSON.stringify([...seen].slice(-4000)));
-			} catch {}
+			} catch {
+				// memoria piena: si riprova al prossimo cambio
+			}
 		}
 	}, [sets, holdings, setQty, setGrade]);
 	const addCustom = useCollection((s) => s.addCustom);
