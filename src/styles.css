@@ -1190,3 +1190,52 @@ body::after {
   height: 96px;
   margin: 6px 6px 0;
 }
+
+/* Risorse del disegno: trama esagonale sullo sfondo, anello HUD e piedistallo sotto la moneta 3D. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: url("/hex.svg") 0 0 / 60px 52px repeat;
+  pointer-events: none;
+}
+
+.coin-stage::before {
+  background: radial-gradient(46% 52% at 50% 46%, rgba(0, 229, 255, 0.16), transparent 72%);
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+.coin-stage::after {
+  content: none;
+}
+
+.coin-stage-3d::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  background: url("/hud-ring.svg") center / 260px 260px no-repeat;
+  pointer-events: none;
+}
+
+.coin-stage-3d::after {
+  inset: auto 0 -18px;
+  left: 50%;
+  width: 200px;
+  height: 60px;
+  transform: translateX(-50%);
+  border-radius: 0;
+  background: url("/pedestal.svg") center / 200px 60px no-repeat;
+  filter: none;
+  z-index: -1;
+}
+
+
+
+/* Casella della moneta che manca: cerchio tratteggiato, come nel disegno. */
+.coin-hole {
+  border: 1.5px dashed rgba(142, 164, 200, 0.4);
+  background: rgba(10, 22, 43, 0.45);
+}

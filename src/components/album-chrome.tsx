@@ -1,5 +1,5 @@
 import { Close as DialogClose, Content as DialogContent, Description as DialogDescription, Overlay as DialogOverlay, Portal as DialogPortal, Root as Dialog, Title as DialogTitle } from "@radix-ui/react-dialog";
-import { ArrowLeftRight, BookOpen, Camera, ChevronRight, Compass, Download, LayoutGrid, List, MoreHorizontal, Package, PenLine, Plus, RefreshCw, Search, SlidersHorizontal, TrendingUp, X } from "lucide-react";
+import { ArrowLeftRight, Camera, ChevronRight, Compass, Download, LayoutGrid, List, MoreHorizontal, Package, PenLine, Plus, RefreshCw, Search, SlidersHorizontal, TrendingUp, X } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { motion } from "motion/react";
 import { COIN_YEARS } from "@/data/coins";
@@ -136,8 +136,19 @@ export function AppHeader({
   );
 }
 
+/** Icona dell'album: il libro con la moneta, dal disegno Sapphire Vault. */
+function AlbumIcon({ className, strokeWidth = 1.8 }: { className?: string; strokeWidth?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z" />
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+      <circle cx="12" cy="10" r="2.5" />
+    </svg>
+  );
+}
+
 const NAV: { id: MainView; label: string; icon: ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
-  { id: "album", label: "Album", icon: BookOpen },
+  { id: "album", label: "Album", icon: AlbumIcon },
   { id: "esplora", label: "Esplora", icon: Compass },
   { id: "valore", label: "Valore", icon: TrendingUp },
   { id: "scambi", label: "Scambi", icon: ArrowLeftRight },
@@ -157,7 +168,7 @@ export function BottomNav({ active, onGo, onPlus }: { active: MainView | null; o
         onClick={() => onGo(entry.id)}
       >
         {on ? <motion.span layoutId="nav-glow" className="nav-glow absolute inset-x-1.5 inset-y-1.5 rounded-[18px]" transition={{ type: "spring", stiffness: 420, damping: 34 }} aria-hidden="true" /> : null}
-        <Icon className="relative size-5" strokeWidth={2} aria-hidden="true" />
+        <Icon className="relative size-[22px]" strokeWidth={1.8} aria-hidden="true" />
         <span className="relative">{entry.label}</span>
       </button>
     );
