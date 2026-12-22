@@ -10,6 +10,8 @@ import { dbBase, dbLetter, dbProof, dbStamp } from "../lib/price-db.ts";
 export const FACE_VALUE = 2;
 /** Dal 2027 in poi le monete sono solo annunciate, finché non arrivano tiratura e quotazione. */
 export const UPCOMING_YEAR = 2027;
+/** Annunciate di cui la zecca o la banca centrale ha già pubblicato il disegno: la foto c'è. */
+export const UPCOMING_PHOTOS = new Set(["at-2027-1", "ee-2027-1", "ee-2027-2", "sk-2027-1"]);
 
 const MICRO = new Set(["AD", "MC", "SM", "VA"]);
 

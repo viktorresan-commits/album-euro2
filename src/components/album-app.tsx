@@ -15,7 +15,7 @@ import { mergeEntries, ordinaryEntries } from "@/data/entries";
 import { ORDINARY_FACES } from "@/data/ordinarie";
 import { ordinaryImg, ordinaryBack } from "@/data/ordinarie-img";
 import { albumTotals, setContribution } from "@/data/album-totals";
-import { UPCOMING_YEAR, circulatedUnit, formatEUR, formatFace, gradeUnit, latestSighting, marketQuote, pieceStates, quotedUnit, valueOrigin } from "@/data/values";
+import { UPCOMING_PHOTOS, UPCOMING_YEAR, circulatedUnit, formatEUR, formatFace, gradeUnit, latestSighting, marketQuote, pieceStates, quotedUnit, valueOrigin } from "@/data/values";
 import { backupSummary, exportBackup, parseBackup } from "@/lib/backup";
 import { FACTS, formatIssued, MINT_CITY } from "@/data/facts";
 import { formatMintage, RARITY_NAME, rarityDetail, rarityOf } from "@/data/rarity";
@@ -64,7 +64,7 @@ function commonSrc(year, id = "") {
 }
 function CoinFace({ id, alt, owned, className, mark, sizes = "96px", hero = false, year }) {
 	// Annunciata e non ancora uscita: la foto non esiste, si mostra subito la sigla.
-	const upcoming = /^[a-z]{2}-(\d{4})-\d+$/.test(id) && Number(id.slice(3, 7)) >= UPCOMING_YEAR;
+	const upcoming = /^[a-z]{2}-(\d{4})-\d+$/.test(id) && Number(id.slice(3, 7)) >= UPCOMING_YEAR && !UPCOMING_PHOTOS.has(id);
 	const [failed, setFailed] = useState(upcoming);
 	// Un'immagine che non arriva si riprova da sola tre volte prima di mostrare la sigla: sul telefono capita spesso.
 	const [attempt, setAttempt] = useState(0);
@@ -1169,7 +1169,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 		window.addEventListener("album:foto", onShot);
 		return () => { live = false; window.removeEventListener("album:foto", onShot); };
 	}, [coin.id]);
-	const stockFront = coin.ordinary ? ordinaryImg(coin.id) : !coin.custom && coin.year >= UPCOMING_YEAR ? null : coinSrc(coin.id);
+	const stockFront = coin.ordinary ? ordinaryImg(coin.id) : !coin.custom && coin.year >= UPCOMING_YEAR && !UPCOMING_PHOTOS.has(coin.id) ? null : coinSrc(coin.id);
 	const frontSrc = ownFront ?? stockFront;
 	const has3d = !coin.custom && Boolean(frontSrc);
 	const [priceDraft, setPriceDraft] = useState(holding.valueOverride != null ? String(holding.valueOverride).replace(".", ",") : "");
@@ -1284,7 +1284,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 													<span className="text-gold">{"★".repeat(stars)}</span> {RARITY_NAME[stars]}
 												</>
 											) : (
-												(!coin.custom && !coin.ordinary && coin.year >= UPCOMING_YEAR ? (
+												(!coin.custom && !coin.ordinary && coin.year >= UPCOMING_YEAR && !UPCOMING_PHOTOS.has(coin.id) ? (
 													<>
 														Annunciata, non ancora emessa
 														<a data-upcoming-img="1" href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`2 euro ${coin.year} ${coin.country} ${coin.title}`)}`} target="_blank" rel="noreferrer" className="mt-1 block min-h-9 font-medium text-gold underline underline-offset-4">
