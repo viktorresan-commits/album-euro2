@@ -295,7 +295,7 @@ function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece
     const mode = mint ? "mediana" : "più basso";
     const dirty = (piece: FreePiece) => !searchable(piece.description) && piece.value != null && piece.valueSource !== "" && !piece.valueSource.startsWith(MARKET_SOURCE);
     if ((set.freePieces ?? []).every((piece) => (searchable(piece.description) ? piece.valueDate === today && piece.valueSource.includes(mode) : !dirty(piece)))) return;
-    if (!(set.freePieces ?? []).some(dirty) && !onceToday(`pezzi:${set.id}:${mode}`)) return;
+    if (!(set.freePieces ?? []).some(dirty) && !onceToday(`pezzi2:${set.id}:${mode}`)) return;
     void run();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta per apertura, e quando cambi lo stato di conservazione
   }, [set.id, mint]);
@@ -335,7 +335,8 @@ function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece
             // Circolata: l'annuncio più basso di quell'anno. Fior di conio: la mediana degli annunci.
             const price = mint ? (prices.length % 2 ? prices[(prices.length - 1) / 2] : Math.round(((prices[prices.length / 2 - 1] + prices[prices.length / 2]) / 2) * 100) / 100) : prices[0];
             const sites = [...new Set(rows.map((row) => row.site))].slice(0, 2).join(", ") || "ricerca online";
-            next[i] = { ...piece, value: price, valueDate: result.asOf, valueSource: `${sites}, ${mint ? `mediana di ${prices.length}` : `più basso di ${prices.length}`}`.slice(0, 80) };
+            const mid = prices.length % 2 ? prices[(prices.length - 1) / 2] : Math.round(((prices[prices.length / 2 - 1] + prices[prices.length / 2]) / 2) * 100) / 100;
+            next[i] = { ...piece, low: prices[0], mid, value: price, valueDate: result.asOf, valueSource: `${sites}, ${mint ? `mediana di ${prices.length}` : `più basso di ${prices.length}`}`.slice(0, 80) };
           }
         }
       } catch {
@@ -501,6 +502,12 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
 }
 
 /** Dentro ci sono solo monete d'oro da investimento note (sterline, marenghi…): vale il metallo, non gli annunci. */
+/** Passa un pezzo dal prezzo da circolato (annuncio più basso) a quello da fior di conio (mediana), se l'ultima ricerca li ha entrambi. */
+function regrade(piece: FreePiece, mint: boolean): FreePiece {
+  if (piece.low == null || piece.mid == null || !/(mediana|più basso) di/.test(piece.valueSource)) return piece;
+  return { ...piece, value: mint ? piece.mid : piece.low, valueSource: piece.valueSource.replace(/(mediana|più basso) di/, mint ? "mediana di" : "più basso di") };
+}
+
 function bullionOnly(set: { contents: string[]; freePieces?: FreePiece[] }): boolean {
   const pieces = set.freePieces ?? [];
   // Solo i tipi che hanno una quotazione di mercato giornaliera: per gli altri ori si mostrano gli annunci, senza applicarli da soli.
@@ -1542,7 +1549,15 @@ export function Cofanetti({
                                 onClick={() => {
                                   if (on) return;
                                   const { id: setId, ...rest } = freshSet(set);
-                                  onUpdate(setId, { ...rest, grade });
+                                  const toMint = grade === "fdc";
+                                  // Se l'ultima ricerca ha già i due prezzi, il cambio è immediato; altrimenti si cerca di nuovo, anche se oggi è già stato fatto.
+                                  const freePieces = (rest.freePieces ?? []).map((piece) => regrade(piece, toMint));
+                                  try {
+                                    localStorage.removeItem(`album:auto:pezzi2:${set.id}:${toMint ? "mediana" : "più basso"}`);
+                                  } catch {
+                                    // senza memoria del browser la ricerca parte comunque alla prossima apertura
+                                  }
+                                  onUpdate(setId, { ...rest, freePieces, grade });
                                   // Il prezzo si ricalcola con la nuova regola: più basso da circolato, pieno da fior di conio.
                                   setCardRun((prev) => ({ id: set.id, n: prev.n + 1 }));
                                 }}
@@ -1553,7 +1568,7 @@ export function Cofanetti({
                           })}
                         </div>
                         <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                          {set.grade === "fdc" || set.grade === "fs" ? "Fior di conio: conta il prezzo pieno degli annunci." : "Circolato: conta l'annuncio più basso, mai sotto il valore del metallo; le 2 euro contano 2 €."}
+                          {bullionOnly(set) ? "Moneta da investimento: vale la quotazione dell'oro di oggi, uguale da circolata e da fior di conio." : set.grade === "fdc" || set.grade === "fs" ? "Fior di conio: conta il prezzo pieno degli annunci." : "Circolato: conta l'annuncio più basso, mai sotto il valore del metallo; le 2 euro contano 2 €."}
                         </p>
                       </>
                     );
@@ -1708,7 +1723,7 @@ export function Cofanetti({
                       valueDate: "",
                       freePieces: (rest.freePieces ?? []).map((piece) => {
                         const priced = next.find((row) => row.id === piece.id);
-                        return priced ? { ...piece, value: priced.value, valueSource: priced.valueSource, valueDate: priced.valueDate } : piece;
+                        return priced ? { ...piece, value: priced.value, valueSource: priced.valueSource, valueDate: priced.valueDate, low: priced.low ?? null, mid: priced.mid ?? null } : piece;
                       }),
                       history: [...(rest.history ?? []).filter((row) => row.date !== date), { date, price: total, source: "somma dei pezzi" }].sort((x, y) => x.date.localeCompare(y.date)),
                     });

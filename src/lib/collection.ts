@@ -132,6 +132,9 @@ export type FreePiece = {
   value: number | null;
   valueDate: string;
   valueSource: string;
+  /** Dall'ultima ricerca: annuncio più basso (circolato) e mediana (fior di conio), così cambiare stato non richiede di cercare di nuovo. */
+  low?: number | null;
+  mid?: number | null;
   /** Miniatura ritagliata da una tua foto, per i pezzi che il catalogo non ha. */
   thumb?: string;
 };
@@ -309,6 +312,7 @@ function normalizePiece(row: FreePiece): FreePiece {
     value: money(row.value),
     valueDate: (row.valueDate ?? "").trim(),
     valueSource: (row.valueSource ?? "").trim(),
+    ...(money(row.low) != null && money(row.mid) != null ? { low: money(row.low), mid: money(row.mid) } : {}),
     ...(typeof row.thumb === "string" && row.thumb.startsWith("data:image/") && row.thumb.length < 60000 ? { thumb: row.thumb } : {}),
   };
 }

@@ -51,6 +51,12 @@ export function OrdinaryBoard({
   const shownIds = visible.flatMap((face) => face.years.map((item) => `${face.id}-${item}`));
   const mine = shownIds.filter((id) => holdingOf(holdings, id).qty > 0);
   const minePieces = mine.reduce((sum, id) => sum + holdingOf(holdings, id).qty, 0);
+  // Una ordinaria segnata fior di conio (o fondo specchio) conta al valore di catalogo; le altre 2 €. Un tuo prezzo vince sempre.
+  const mineWorth = mine.reduce((sum, id) => {
+    const h = holdingOf(holdings, id);
+    const unit = h.valueOverride != null ? h.valueOverride : h.grade === "fdc" || h.grade === "fs" ? (ordinaryCat(id)?.price ?? 2) : 2;
+    return sum + h.qty * unit;
+  }, 0);
   const mineMint = mine.reduce((sum, id) => sum + holdingOf(holdings, id).qty * (ordinaryCat(id)?.price ?? 2), 0);
   const read = shownIds.filter((id) => ordinaryCat(id)).length;
   return (
@@ -63,7 +69,7 @@ export function OrdinaryBoard({
         </div>
         <div>
           <p className="text-[11px] text-muted">Valgono</p>
-          <p className="font-display text-xl tabular-nums text-gold">{formatEUR(minePieces * 2)}</p>
+          <p className="font-display text-xl tabular-nums text-gold">{formatEUR(Math.round(mineWorth * 100) / 100)}</p>
         </div>
         <div>
           <p className="text-[11px] text-muted">Se fior di conio</p>
