@@ -1,6 +1,7 @@
 import { Close as DialogClose, Content as DialogContent, Description as DialogDescription, Overlay as DialogOverlay, Portal as DialogPortal, Root as Dialog, Title as DialogTitle } from "@radix-ui/react-dialog";
 import { ArrowLeftRight, Camera, ChevronRight, Compass, Download, LayoutGrid, List, MoreHorizontal, Package, PenLine, Plus, RefreshCw, Search, SlidersHorizontal, TrendingUp, X } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { COIN_YEARS } from "@/data/coins";
 import { Flag } from "@/components/flags";
@@ -90,7 +91,7 @@ export function ProgressRing({ share }: { share: number }) {
             cy="18"
             r={r}
             fill="none"
-            stroke="#f5d076"
+            stroke="#00e5ff"
             strokeWidth="3.5"
             strokeLinecap="round"
             strokeDasharray={`${Math.max(part * len, 2).toFixed(1)} ${len.toFixed(1)}`}
@@ -98,7 +99,7 @@ export function ProgressRing({ share }: { share: number }) {
           />
         ) : null}
       </svg>
-      <span className="text-[11px] font-semibold tabular-nums text-gold">{Math.round(part * 100)}%</span>
+      <span className="text-[11px] font-semibold tabular-nums text-cyan">{Math.round(part * 100)}%</span>
     </span>
   );
 }
@@ -117,8 +118,20 @@ export function AppHeader({
   onValue: () => void;
   onMore: () => void;
 }) {
+  const headRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = headRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const put = () => document.documentElement.style.setProperty("--head-h", `${Math.round(el.getBoundingClientRect().height)}px`);
+    put();
+    const ro = new ResizeObserver(put);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // Gli importi in oro, il resto del sottotitolo in grigio.
+  const parts = valueLine.split(/(\d[\d.,]*\s?€)/);
   return (
-    <header className="app-head sticky top-0 z-20">
+    <header ref={headRef} className="app-head sticky top-0 z-20">
       <div className="mx-auto flex max-w-3xl items-center gap-3 py-2 pr-1 pl-4">
         <h1 className="sr-only">Album €2</h1>
         <ProgressRing share={total > 0 ? owned / total : 0} />
@@ -126,7 +139,7 @@ export function AppHeader({
           <span className="block truncate font-display text-lg leading-tight tabular-nums">
             {owned} di {total} in album
           </span>
-          <span className="block truncate text-[13px] tabular-nums text-muted">{valueLine}</span>
+          <span className="block truncate text-[13px] tabular-nums text-muted">{parts.map((part, i) => (i % 2 ? <b key={i} className="font-semibold text-gold">{part}</b> : part))}</span>
         </button>
         <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-cream" aria-label="Altro: esporta, backup, prezzi" onClick={onMore}>
           <MoreHorizontal className="size-6" aria-hidden="true" />
@@ -211,20 +224,10 @@ export function AlbumSegments({
     ["cofanetti", "Cofanetti"],
   ];
   return (
-    <div className="flex gap-0.5 rounded-[13px] bg-ink p-[3px] ring-1 ring-line" role="group" aria-label="Tipo di moneta">
+    <div className="seg-tabs flex" role="group" aria-label="Tipo di moneta">
       {rows.map(([id, label]) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={scope === id}
-          className={
-            "relative min-h-10 flex-auto rounded-[10px] px-1.5 text-[13px] whitespace-nowrap tabular-nums " +
-            (scope === id ? "font-semibold text-gold" : "text-muted")
-          }
-          onClick={() => setScope(id)}
-        >
-          {scope === id ? <motion.span layoutId="seg-pill" className="seg-pill absolute inset-0 rounded-[10px]" transition={{ type: "spring", stiffness: 460, damping: 36 }} aria-hidden="true" /> : null}
-          <span className="relative">{label} · {counts[id]}</span>
+        <button key={id} type="button" aria-pressed={scope === id} className="seg-tab min-h-11 flex-auto px-1 text-[13.5px] whitespace-nowrap tabular-nums" onClick={() => setScope(id)}>
+          {label} · {counts[id]}
         </button>
       ))}
     </div>
@@ -276,7 +279,7 @@ export function AlbumToolbar({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Titolo, paese, anno"
-            className="min-h-11 w-full rounded-full bg-surface pr-9 pl-10 text-[15px] text-cream ring-1 ring-line outline-none placeholder:text-muted focus:ring-gold"
+            className="search-glass min-h-11 w-full rounded-xl bg-surface pr-9 pl-10 text-[15px] text-cream ring-1 ring-line outline-none placeholder:text-muted focus:ring-gold"
           />
           {query ? (
             <button type="button" className="absolute top-0 right-0 grid size-11 place-items-center text-muted" aria-label="Cancella la ricerca" onClick={() => setQuery("")}>
@@ -284,7 +287,7 @@ export function AlbumToolbar({
             </button>
           ) : null}
         </label>
-        <button type="button" className="relative grid size-11 shrink-0 place-items-center rounded-full bg-surface text-cream ring-1 ring-line" aria-label={activeFilters > 0 ? `Filtri, ${activeFilters} attivi` : "Filtri"} onClick={onFilters}>
+        <button type="button" className="search-glass relative grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-cream ring-1 ring-line" aria-label={activeFilters > 0 ? `Filtri, ${activeFilters} attivi` : "Filtri"} onClick={onFilters}>
           <SlidersHorizontal className="size-5" aria-hidden="true" />
           {activeFilters > 0 ? (
             <span className="absolute -top-1 -right-1 grid size-[18px] place-items-center rounded-full bg-gold text-[11px] font-semibold text-ink">{activeFilters}</span>
@@ -293,7 +296,7 @@ export function AlbumToolbar({
         {scope === "commemorative" ? (
           <button
             type="button"
-            className="grid size-11 shrink-0 place-items-center rounded-full bg-surface text-cream ring-1 ring-line"
+            className="search-glass grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-cream ring-1 ring-line"
             aria-label={layout === "vetrina" ? "Passa a elenco" : "Passa a vetrina"}
             onClick={() => setLayout(layout === "vetrina" ? "elenco" : "vetrina")}
           >
@@ -302,13 +305,13 @@ export function AlbumToolbar({
         ) : null}
       </div>
       {scope === "commemorative" ? (
-        <div className="mt-2.5 flex gap-1.5" role="group" aria-label="Stato">
+        <div className="mt-2.5 flex gap-2 overflow-x-auto" role="group" aria-label="Stato">
           {quick.map(([id, label, count]) => (
             <button
               key={id}
               type="button"
               aria-pressed={bucket === id}
-              className={"min-h-10 flex-auto rounded-full px-2 text-[13.5px] whitespace-nowrap tabular-nums " + (bucket === id ? chipOn : chipOff)}
+              className="quick-pill min-h-9 rounded-full px-3 text-[13.5px] whitespace-nowrap tabular-nums"
               onClick={() => setBucket(id)}
             >
               {label}

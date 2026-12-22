@@ -2498,3 +2498,65 @@ button.case-chip::after { content: ""; position: absolute; inset: -9px; }
 .coin-case-coin { margin-top: -5%; }
 .coin-case-coin > * { width: 47% !important; }
 .coin-stage-3d::before { top: -22px; }
+
+/* Versione 82: schermata Album come nel mockup "Sapphire Vault HUD" */
+:root { --color-muted: #8ea4c8; }
+.app-head { background: rgba(5, 11, 22, 0.96) !important; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(0, 229, 255, 0.14); }
+.album-sticky {
+  position: sticky; top: var(--head-h, 56px); z-index: 15; margin: -12px -16px 14px; padding: 2px 16px 12px;
+  background: linear-gradient(180deg, #050b16 0%, #050b16 82%, rgba(5, 11, 22, 0.94) 100%); border-bottom: 1px solid rgba(0, 229, 255, 0.15);
+}
+.seg-tabs { margin: 0 -16px; padding: 0 8px; border-bottom: 1px solid rgba(143, 164, 200, 0.16); }
+.seg-tab { position: relative; color: #8ea4c8; font-weight: 500; }
+.seg-tab[aria-pressed="true"] { color: #00e5ff; font-weight: 700; }
+.seg-tab[aria-pressed="true"]::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: 2px; background: #00e5ff; box-shadow: 0 0 10px rgba(0, 229, 255, 0.8); }
+.album-sticky > .mt-2\.5 { margin-top: 12px; }
+.search-glass { background: rgba(14, 30, 58, 0.7) !important; box-shadow: inset 0 0 0 1px rgba(143, 164, 200, 0.28) !important; }
+input.search-glass:focus { box-shadow: inset 0 0 0 1px #00e5ff !important; }
+.quick-pill { flex: 0 0 auto; color: #f4f8ff; background: rgba(14, 30, 58, 0.6); box-shadow: inset 0 0 0 1px rgba(143, 164, 200, 0.32); }
+.quick-pill[aria-pressed="true"] { color: #050b16; font-weight: 700; background: #00e5ff; box-shadow: 0 0 14px rgba(0, 229, 255, 0.5); }
+.quick-pill[aria-pressed="true"] span { opacity: 0.8; }
+
+/* Cofanetti: tre teche per schermata, cubo di vetro azzurro dentro la card */
+.home-compact { zoom: 1 !important; margin-bottom: 6px; }
+.home-compact .case-slot { width: calc((100% - 16px) / 3); min-width: 104px; }
+.home-compact .glass-case { background: rgba(14, 30, 58, 0.6); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.25); border-radius: 12px; }
+.home-compact .glass-case .glass-case-stage { height: auto !important; aspect-ratio: 142 / 112; margin: 12px 12px 2px; overflow: visible; }
+.home-compact .glass-case-stage > img.case-art { border-radius: 4px; }
+.home-compact .glass-case-stage > :not(.case-art) { width: 46% !important; height: auto !important; aspect-ratio: 1; margin-top: -6% !important; }
+.home-compact .gold-pill { background: rgba(245, 208, 118, 0.15); border: 1px solid rgba(245, 208, 118, 0.45); box-shadow: none; border-radius: 999px; padding: 2px 10px; }
+.home-compact .hud-row { min-height: 42px; background: rgba(14, 30, 58, 0.6); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.25); border-radius: 10px; }
+
+/* Anni a fisarmonica: riga pulita con filo sotto */
+.group-head { margin-top: 0 !important; border-bottom: 1px solid rgba(143, 164, 200, 0.16); }
+.group-head .group-bar { display: none; }
+.group-head h2 { font-size: 19px; font-weight: 700; }
+.group-head > button { align-items: center; min-height: 46px; }
+.group-head svg { color: #8ea4c8 !important; }
+
+/* Tessera moneta: paese e anno, titolo su due righe, faretto e piedistallo, rarità e prezzo, Aggiungi */
+.album-grid > .coin-case { position: relative; background: rgba(14, 30, 58, 0.6); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.25); border-radius: 12px; }
+.coin-case-main { display: block; width: 100%; padding: 8px 10px 9px; text-align: left; }
+.coin-spot { position: relative; display: grid; place-items: center; aspect-ratio: 150 / 104; margin: 2px -10px 4px; overflow: hidden; }
+.coin-spot > img.case-art { position: absolute; left: 0; top: -9%; width: 100%; height: 112%; object-fit: fill; pointer-events: none; }
+.coin-spot > .coin-spot-coin { position: relative; z-index: 1; width: 46% !important; height: auto !important; aspect-ratio: 1; margin-top: -9%; filter: drop-shadow(0 8px 7px rgba(2, 8, 24, 0.7)); }
+.coin-case[data-owned="0"] .coin-spot > .coin-spot-coin { opacity: 0.5; filter: none; }
+.coin-case[data-owned="0"] .coin-spot > img.case-art { opacity: 0.55; }
+.coin-case .case-chip { top: 8px; left: auto; right: 8px; min-height: 22px; padding: 0 7px; font-size: 11px; color: #00e5ff; background: rgba(0, 229, 255, 0.12); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.45); }
+.coin-case[data-owned="0"] .coin-case-main > span:first-child { padding-right: 0; }
+.rarity-pill, .rarity-pill[data-r] { color: #c9d6ee; background: rgba(143, 164, 200, 0.14); box-shadow: inset 0 0 0 1px rgba(143, 164, 200, 0.4); font-weight: 500; }
+.price-pill { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #f5d076; background: rgba(245, 208, 118, 0.15); box-shadow: inset 0 0 0 1px rgba(245, 208, 118, 0.4); }
+.case-add { display: flex; width: 100%; min-height: 40px; align-items: center; justify-content: center; gap: 6px; border-top: 1px solid rgba(0, 229, 255, 0.2); font-size: 14px; font-weight: 600; color: #00e5ff; }
+.case-add:active { background: rgba(0, 229, 255, 0.1); }
+
+/* Dock: tasto + azzurro con alone */
+.app-nav { border: 1px solid rgba(0, 229, 255, 0.3) !important; }
+.plus-coin { background: linear-gradient(180deg, #2af0ff, #1aa6ff) !important; color: #04121f !important; box-shadow: 0 0 24px rgba(0, 229, 255, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.5) !important; }
+/* Sfondo scuro del mockup (Abyssal Blue), trama appena accennata */
+body { background: #050b16 !important; }
+body::before { opacity: 0.18 !important; }
+body::after { opacity: 0.25 !important; }
+.album-sticky label > svg { z-index: 1; }
+.home-compact .glass-case .line-clamp-3 { font-size: 11.5px; -webkit-line-clamp: 4; min-height: 4.8em; }
+.coin-case .case-chip { font-size: 10.5px; padding: 0 6px; gap: 3px; }
+.coin-case-main > span:first-child { padding-right: 74px; font-size: 11.5px; }

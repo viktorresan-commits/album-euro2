@@ -14,7 +14,7 @@ type Goal = { kind: "anno" | "paese"; label: string; code?: string; owned: numbe
  * fascio di luce che si allarga fino agli anelli del piedistallo. La moneta sta sopra, al centro.
  */
 function CaseArt() {
-  return <img className="case-art" src="/teca-giallo.webp" alt="" aria-hidden="true" draggable={false} />;
+  return <img className="case-art" src="/teca-ciano.webp" alt="" aria-hidden="true" draggable={false} />;
 }
 
 export function HomeHero({
@@ -30,6 +30,7 @@ export function HomeHero({
   onValue,
   boxes = [],
   onBoxes,
+  compact = false,
 }: {
   entries: Entry[];
   holdings: Record<string, Holding>;
@@ -43,6 +44,7 @@ export function HomeHero({
   onValue: () => void;
   boxes?: { id: string; title: string; year: number; cover: string | null; value: number | null }[];
   onBoxes?: () => void;
+  compact?: boolean;
 }) {
   const data = useMemo(() => {
     const coins = entries.filter((coin) => !coin.ordinary && !coin.custom && !coin.medal);
@@ -93,7 +95,9 @@ export function HomeHero({
   const worth = low === 0 && high === 0 ? "—" : Math.abs(low - high) < 0.005 ? formatEUR(high) : `${formatEUR(low)} – ${formatEUR(high)}`;
 
   return (
-    <section className="home-hero mb-4" aria-label="La tua collezione">
+    <section className={"home-hero mb-4" + (compact ? " home-compact" : "")} aria-label="La tua collezione">
+      {compact ? null : (
+        <>
       <div className="home-card relative overflow-hidden rounded-[18px] p-4">
         <div className="flex items-center gap-3.5">
           <div className="holo-gauge relative size-[124px] shrink-0">
@@ -209,6 +213,8 @@ export function HomeHero({
         </div>
       ) : null}
 
+        </>
+      )}
       {boxes.length > 0 && onBoxes ? (
         <div className="mt-2">
           <button type="button" className="flex min-h-10 w-full items-center justify-between gap-3 text-left" onClick={onBoxes}>
@@ -220,7 +226,7 @@ export function HomeHero({
           </button>
           <ul className="home-strip -mx-4 mt-1 flex gap-2 overflow-x-auto px-4 pt-1 pb-2">
             {boxes.slice(0, 12).map((box) => (
-              <li key={box.id} className="w-[142px] shrink-0">
+              <li key={box.id} className="case-slot shrink-0">
                 <button type="button" className="glass-case flex h-full w-full flex-col justify-start rounded-xl text-left" onClick={onBoxes} aria-label={`Apri i cofanetti: ${box.title}`}>
                   <span className="glass-case-stage">
                     <CaseArt />
@@ -234,7 +240,7 @@ export function HomeHero({
                     <span className="line-clamp-3 block min-h-[3.6em] text-[12px] leading-[1.2] font-medium text-white hyphens-auto [overflow-wrap:break-word]">{box.title}</span>
                     <span className="mt-auto flex min-h-6 flex-wrap items-center justify-between gap-1 pt-1 text-[11.5px] text-muted tabular-nums">
                       {box.year}
-                      {box.value != null ? <span className="gold-pill !px-2 !py-0.5 text-[11.5px] font-bold text-gold">{formatEUR(box.value)}</span> : null}
+                      {box.value != null ? <span className="text-[12.5px] font-bold text-gold">{formatEUR(box.value)}</span> : null}
                     </span>
                   </span>
                 </button>

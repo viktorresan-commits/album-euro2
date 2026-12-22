@@ -620,28 +620,6 @@ export function AlbumApp() {
 								Aggiornamento prezzi interrotto: ne restano {priceJob.ids.length}. Tocca per riprendere.
 							</button>
 						) : null}
-						{view === "album" && scope === "commemorative" && !q && year === "tutti" && country === "tutti" && bucket === "tutte" && !focus ? (
-							<HomeHero
-								entries={entries}
-								holdings={holdings}
-								low={totals.low}
-								high={totals.high}
-								onOpen={setOpenId}
-								onYear={(next) => showAlbum({ year: Number(next) })}
-								onCountry={(next) => showAlbum({ country: next })}
-								onMap={() => {
-									setExploreTab("mappa");
-									go("esplora");
-								}}
-								onExplore={() => go("esplora")}
-								onValue={() => go("valore")}
-								boxes={homeBoxes}
-								onBoxes={() => {
-									setScope("cofanetti");
-									window.scrollTo(0, 0);
-								}}
-							/>
-						) : null}
 						{view === "scambi" ? (
 							<Trades entries={entries} />
 						) : view === "classifica" ? (
@@ -680,13 +658,38 @@ export function AlbumApp() {
 							/>
 						) : (
 							<>
-								<AlbumSegments scope={scope} setScope={setScope} counts={scopeCounts} />
 								{scope === "cofanetti" ? (
-									<div className="mt-4">
+									<div>
+										<div className="album-sticky"><AlbumSegments scope={scope} setScope={setScope} counts={scopeCounts} /></div>
+										<div className="h-4" />
 										<Cofanetti sets={sets} entries={entries.filter((coin) => !coin.medal)} onAdd={addSet} onUpdate={updateSet} onRemove={removeSet} autoNew={newSet} onOpenCoin={setOpenId} />
 									</div>
 								) : (
 									<Catalog
+										head={<AlbumSegments scope={scope} setScope={setScope} counts={scopeCounts} />}
+										top={view === "album" && scope === "commemorative" && !q && year === "tutti" && country === "tutti" && bucket === "tutte" && !focus ? (
+											<HomeHero
+								compact
+								entries={entries}
+								holdings={holdings}
+								low={totals.low}
+								high={totals.high}
+								onOpen={setOpenId}
+								onYear={(next) => showAlbum({ year: Number(next) })}
+								onCountry={(next) => showAlbum({ country: next })}
+								onMap={() => {
+									setExploreTab("mappa");
+									go("esplora");
+								}}
+								onExplore={() => go("esplora")}
+								onValue={() => go("valore")}
+								boxes={homeBoxes}
+								onBoxes={() => {
+									setScope("cofanetti");
+									window.scrollTo(0, 0);
+								}}
+							/>
+										) : null}
 										coins={filtered}
 										holdings={holdings}
 										query={query}
@@ -923,7 +926,7 @@ const CoinRow = memo(function CoinRow({ id, title, country, code, year, custom, 
 		</li>
 	);
 });
-function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setBucket, scope, sort, counts, activeFilters, tags, onFilters, onMint, onOpen, onQty, onAdd, onReset, layout, setLayout }) {
+function Catalog({ head, top, coins, holdings, query, setQuery, year, country, bucket, setBucket, scope, sort, counts, activeFilters, tags, onFilters, onMint, onOpen, onQty, onAdd, onReset, layout, setLayout }) {
 	const listKey = coins.map((coin) => coin.id).join("\n") + sort;
 	const [page, setPage] = useState(45);
 	const [seenKey, setSeenKey] = useState(listKey);
@@ -1019,7 +1022,11 @@ function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setB
 		);
 	return (
 		<div>
-			<AlbumToolbar scope={scope} query={query} setQuery={setQuery} bucket={bucket} setBucket={setBucket} counts={counts} activeFilters={activeFilters} onFilters={onFilters} layout={layout} setLayout={setLayout} tags={tags} />
+			<div className="album-sticky">
+				{head}
+				<AlbumToolbar scope={scope} query={query} setQuery={setQuery} bucket={bucket} setBucket={setBucket} counts={counts} activeFilters={activeFilters} onFilters={onFilters} layout={layout} setLayout={setLayout} tags={tags} />
+			</div>
+			{top}
 			{scope === "ordinarie" ? (
 				<OrdinaryBoard holdings={holdings} year={year} country={country} query={query} albumOnly={false} onQty={onQty} onOpen={onOpen} onMint={onMint} />
 			) : (
@@ -1070,28 +1077,25 @@ function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setB
 								const code = coin.medal ? "Med" : coin.code || coin.country.slice(0, 2).toUpperCase();
 								items.push(
 									<li key={coin.id} className="coin-case min-w-0" data-owned={owned ? "1" : "0"}>
-										<div className="coin-case-stage">
-											<img className="case-art" src="/teca-ciano.webp" alt="" aria-hidden="true" draggable={false} loading="lazy" />
-											<button type="button" className="coin-case-coin" aria-label={`Apri ${coin.title}`} onClick={() => onOpen(coin.id)}>
-												<CoinFace id={coin.id} alt="" owned={owned} className={"size-[92px]" + (owned ? "" : " coin-ghost")} sizes="92px" mark={coin.custom ? (coin.medal ? "Med" : owned ? formatFace(coin.face).replace(/\s*€/, "") : code) : void 0} />
-											</button>
-											{owned ? (
-												<span className="case-chip" data-in="1">
-													In album {qty > 1 ? <b className="tabular-nums">×{qty}</b> : <Check className="size-3.5" strokeWidth={2.4} aria-hidden="true" />}
-												</span>
-											) : (
-												<button type="button" className="case-chip" aria-label={`Segna ${coin.title} in album`} onClick={() => onQty(coin.id, 1)}>
-													<Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" /> Aggiungi
-												</button>
-											)}
-										</div>
-										<button type="button" tabIndex={-1} aria-hidden="true" className="coin-case-text" onClick={() => onOpen(coin.id)}>
-											<span className="block truncate text-[15px] leading-tight font-bold text-white">{coin.country} <span className="tabular-nums">{coin.year}</span></span>
-											<span className="mt-0.5 line-clamp-2 block min-h-[2.5em] text-[12.5px] leading-tight text-muted">{coin.title}</span>
-											<span className="mt-2 flex items-center justify-between gap-1">
-												{coin.medal ? <span className="rarity-pill">Medaglia</span> : rarityOf(coin.mintage) ? <span className="rarity-pill" data-r={rarityOf(coin.mintage)}>{RARITY_NAME[rarityOf(coin.mintage)]}</span> : <span />}
-												{coin.medal ? null : <span className="gold-pill !px-2 !py-0.5 text-[12.5px] font-bold text-gold tabular-nums">{formatEUR(quotedUnit(coin, h, h.grade).price)}</span>}
+										<button type="button" className="coin-case-main" aria-label={`Apri ${coin.title}`} onClick={() => onOpen(coin.id)}>
+											<span className="block truncate pr-[84px] text-[12px] leading-[22px] text-muted">{coin.country} <span className="tabular-nums">{coin.year}</span></span>
+											<span className="mt-0.5 line-clamp-2 min-h-[2.5em] text-[14px] leading-tight font-semibold text-cream">{coin.title}</span>
+											<span className="coin-spot">
+												<img className="case-art" src="/fascio-ciano.webp" alt="" aria-hidden="true" draggable={false} loading="lazy" />
+												<CoinFace id={coin.id} alt="" owned={owned} className={"coin-spot-coin" + (owned ? "" : " coin-ghost")} sizes="92px" mark={coin.custom ? (coin.medal ? "Med" : owned ? formatFace(coin.face).replace(/\s*€/, "") : code) : void 0} />
 											</span>
+											<span className="flex items-center justify-between gap-1">
+												{coin.medal ? <span className="rarity-pill">Medaglia</span> : rarityOf(coin.mintage) ? <span className="rarity-pill" data-r={rarityOf(coin.mintage)}>{RARITY_NAME[rarityOf(coin.mintage)]}</span> : <span />}
+												{coin.medal ? null : <span className="price-pill tabular-nums">{formatEUR(quotedUnit(coin, h, h.grade).price)}</span>}
+											</span>
+										</button>
+										{owned ? (
+											<span className="case-chip" data-in="1">
+												In album {qty > 1 ? <b className="tabular-nums">×{qty}</b> : <Check className="size-3" strokeWidth={2.6} aria-hidden="true" />}
+											</span>
+										) : null}
+										<button type="button" className="case-add" aria-label={owned ? `Aggiungi un altro pezzo di ${coin.title}` : `Segna ${coin.title} in album`} onClick={() => onQty(coin.id, qty + 1)}>
+											<Plus className="size-4" strokeWidth={2.2} aria-hidden="true" /> Aggiungi
 										</button>
 									</li>,
 								);
