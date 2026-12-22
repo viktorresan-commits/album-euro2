@@ -42,7 +42,7 @@ export function HomeHero({
   onMap: () => void;
   onExplore: () => void;
   onValue: () => void;
-  boxes?: { id: string; title: string; year: number; cover: string | null; value: number | null }[];
+  boxes?: { id: string; title: string; year: number; cover: string | null; covers?: string[]; count?: number; kind?: string; value: number | null }[];
   onBoxes?: () => void;
   compact?: boolean;
 }) {
@@ -228,20 +228,21 @@ export function HomeHero({
             {boxes.slice(0, 12).map((box) => (
               <li key={box.id} className="case-slot shrink-0">
                 <button type="button" className="glass-case flex h-full w-full flex-col justify-start rounded-xl text-left" onClick={onBoxes} aria-label={`Apri i cofanetti: ${box.title}`}>
-                  <span className="glass-case-stage">
+                  <span className="glass-case-stage" data-faces={Math.min(3, box.covers?.length ?? (box.cover ? 1 : 0))}>
                     <CaseArt />
-                    {box.cover ? (
-                      <img src={box.cover} alt="" loading="lazy" className="size-[72px] rounded-full bg-cream object-cover" />
-                    ) : (
-                      <span className="grid size-[72px] place-items-center rounded-full bg-ink/60 text-xl font-bold text-cyan ring-1 ring-line">{String(box.year).slice(-2)}</span>
-                    )}
+                    {(box.covers?.length ? box.covers : box.cover ? [box.cover] : []).map((src) => (
+                      <img key={src} src={src} alt="" loading="lazy" className="case-face rounded-full bg-cream object-cover" />
+                    ))}
+                    {!box.cover ? <span className="case-face grid place-items-center rounded-full bg-ink/60 text-xl font-bold text-cyan ring-1 ring-line">{String(box.year).slice(-2)}</span> : null}
+                    {(box.count ?? 0) > 3 ? <b className="case-more tabular-nums">+{(box.count ?? 0) - 3}</b> : null}
                   </span>
-                  <span className="flex flex-1 flex-col px-2.5 pt-1.5 pb-2">
-                    <span className="line-clamp-3 block min-h-[3.6em] text-[12px] leading-[1.2] font-medium text-white hyphens-auto [overflow-wrap:break-word]">{box.title}</span>
-                    <span className="mt-auto flex min-h-6 flex-wrap items-center justify-between gap-1 pt-1 text-[11.5px] text-muted tabular-nums">
-                      {box.year}
-                      {box.value != null ? <span className="text-[12.5px] font-bold text-gold">{formatEUR(box.value)}</span> : null}
+                  <span className="flex flex-1 flex-col px-3.5 pt-1 pb-3">
+                    <span className="flex items-center justify-between gap-2 text-[12px] text-muted tabular-nums">
+                      {box.kind ? <span className="max-w-[55%] truncate rounded-full bg-gold/15 px-2 py-0.5 text-[11px] font-semibold text-gold">{box.kind}</span> : <span />}
+                      <span className="shrink-0">{box.year}{box.count ? ` · ${box.count} ${box.count === 1 ? "pezzo" : "pezzi"}` : ""}</span>
                     </span>
+                    <span className="mt-1.5 line-clamp-2 min-h-[2.5em] text-[15px] leading-tight font-semibold text-white">{box.title}</span>
+                    <span className="mt-auto block pt-1.5 text-right text-[17px] font-bold text-gold tabular-nums">{box.value != null ? formatEUR(box.value) : "\u00a0"}</span>
                   </span>
                 </button>
               </li>

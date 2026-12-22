@@ -1692,7 +1692,7 @@ export function Cofanetti({
                   const shownFaces = faces.slice(0, 3);
                   const metals = [...new Set(pieces.map((piece) => piece.metal).filter((item) => item !== "altro"))];
                   return (
-                    <div className="grid grid-cols-[104px_minmax(0,1fr)] gap-3.5">
+                    <div className="set-row">
                       <div className="set-well" data-faces={shownFaces.length}>
                         {shownFaces.length === 0 ? (
                           <span className="font-display text-3xl text-gold/70" aria-hidden="true">
@@ -1701,7 +1701,7 @@ export function Cofanetti({
                         ) : (
                           shownFaces.map((face) => <img key={face.key} src={face.src} alt="" loading="lazy" className="set-coin rounded-full bg-cream object-cover" />)
                         )}
-                        {faces.length > 3 ? <span className="set-well-more tabular-nums">+{faces.length - 3}</span> : null}
+                        {count > 3 ? <span className="set-well-more tabular-nums">+{count - 3}</span> : null}
                       </div>
                       <div className="flex min-w-0 flex-col">
                         <p className="flex items-center gap-1.5 text-[12px]">

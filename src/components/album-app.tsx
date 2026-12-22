@@ -21,6 +21,7 @@ import { FACTS, formatIssued, MINT_CITY } from "@/data/facts";
 import { formatMintage, RARITY_NAME, rarityDetail, rarityOf } from "@/data/rarity";
 import { Flag } from "@/components/flags";
 import { HomeHero } from "@/components/home-hero";
+import { SET_KINDS } from "@/lib/collection";
 import { MappaEuro } from "@/components/mappa-euro";
 import { OrdinaryBoard } from "@/components/ordinarie-board";
 import { Cofanetti } from "@/components/cofanetti";
@@ -485,12 +486,16 @@ export function AlbumApp() {
 	// Cofanetti in home: dal più recente, con la prima moneta come copertina e quanto aggiungono al totale.
 	const homeBoxes = useMemo(() => [...sets].sort((x, y) => y.year - x.year || x.title.localeCompare(y.title, "it")).map((set) => {
 		const pieces = set.freePieces ?? [];
-		const first = set.contents[0];
+		const faces = [...set.contents.map((raw) => `/coins/sm/${String(raw).split("@")[0]}.webp`), ...pieces.filter((piece) => piece.thumb).map((piece) => piece.thumb)];
+		const count = set.contents.length + pieces.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0);
 		return {
 			id: set.id,
 			title: set.title,
 			year: set.year,
-			cover: first ? `/coins/sm/${String(first).split("@")[0]}.webp` : pieces.find((piece) => piece.thumb)?.thumb ?? null,
+			cover: faces[0] ?? null,
+			covers: faces.slice(0, 3),
+			count,
+			kind: SET_KINDS.find((kind) => kind.id === set.kind)?.label ?? "",
 			value: setContribution({ ...set, freePieces: pieces }, { byId, metal: { argento: metal?.argento ?? null, oro: metal?.oro ?? null }, holdings }),
 		};
 	}), [sets, byId, metal, holdings]);
@@ -1093,10 +1098,11 @@ function Catalog({ head, top, coins, holdings, query, setQuery, year, country, b
 											<span className="case-chip" data-in="1">
 												In album {qty > 1 ? <b className="tabular-nums">×{qty}</b> : <Check className="size-3" strokeWidth={2.6} aria-hidden="true" />}
 											</span>
-										) : null}
-										<button type="button" className="case-add" aria-label={owned ? `Aggiungi un altro pezzo di ${coin.title}` : `Segna ${coin.title} in album`} onClick={() => onQty(coin.id, qty + 1)}>
-											<Plus className="size-4" strokeWidth={2.2} aria-hidden="true" /> Aggiungi
-										</button>
+										) : (
+											<button type="button" className="case-chip case-chip-add" aria-label={`Segna ${coin.title} in album`} onClick={() => onQty(coin.id, 1)}>
+												<Plus className="size-3" strokeWidth={2.6} aria-hidden="true" /> Aggiungi
+											</button>
+										)}
 									</li>,
 								);
 								return items;

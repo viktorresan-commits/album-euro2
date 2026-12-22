@@ -2587,3 +2587,24 @@ body::after { opacity: 0.25 !important; }
 .set-well > img { position: absolute !important; left: 50% !important; right: auto !important; top: auto !important; bottom: 27% !important; width: 50% !important; height: auto !important; aspect-ratio: 1; transform: translateX(-50%); box-shadow: none !important; filter: drop-shadow(0 4px 5px rgba(1, 6, 18, 0.7)); }
 .set-well > img:nth-of-type(n + 2) { display: none; }
 .set-well > span:not(.set-well-more) { position: absolute; left: 50%; bottom: 30%; transform: translateX(-50%); }
+
+/* Versione 85 (proposta A, vetrina grande): teche grandi con tre monete, tessere senza riga Aggiungi */
+.home-compact .case-slot { width: 236px; min-width: 236px; }
+.home-compact .glass-case .glass-case-stage { margin: 6px 20px 0; }
+.glass-case-stage > .case-face, .set-well > img { position: absolute !important; height: auto !important; aspect-ratio: 1; margin: 0 !important; box-shadow: none !important; filter: drop-shadow(0 5px 6px rgba(1, 6, 18, 0.75)); }
+.home-compact .glass-case-stage > .case-face { left: 50%; right: auto; bottom: 27%; width: 50% !important; transform: translateX(-50%); }
+.home-compact .glass-case-stage[data-faces="2"] > .case-face:nth-of-type(2), .home-compact .glass-case-stage[data-faces="3"] > .case-face:nth-of-type(2) { left: 15%; bottom: 38%; width: 37% !important; transform: none; z-index: 1; }
+.home-compact .glass-case-stage[data-faces="3"] > .case-face:nth-of-type(3) { left: auto; right: 15%; bottom: 38%; width: 37% !important; transform: none; z-index: 1; }
+.home-compact .glass-case-stage[data-faces="2"] > .case-face:nth-of-type(3), .home-compact .glass-case-stage[data-faces="3"] > .case-face:nth-of-type(4) { left: 50%; bottom: 26%; width: 42% !important; transform: translateX(-50%); z-index: 2; }
+.case-more, .set-well-more { position: absolute !important; right: 13% !important; top: 22% !important; left: auto !important; bottom: auto !important; z-index: 3; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #00e5ff; background: rgba(5, 11, 22, 0.85); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.5); }
+/* pagina Cofanetti: teca grande sopra, testo sotto */
+.set-row { display: block; }
+.set-row > .set-well { width: min(230px, 72%) !important; min-height: 0 !important; aspect-ratio: 1; margin: -4px auto 4px; display: block !important; }
+.set-well > img { display: block !important; left: 50% !important; right: auto !important; top: auto !important; bottom: 27% !important; width: 50% !important; transform: translateX(-50%); }
+.set-well[data-faces="2"] > img:nth-of-type(1), .set-well[data-faces="3"] > img:nth-of-type(1) { left: 15% !important; bottom: 38% !important; width: 37% !important; transform: none; z-index: 1; }
+.set-well[data-faces="3"] > img:nth-of-type(2) { left: auto !important; right: 15% !important; bottom: 38% !important; width: 37% !important; transform: none; z-index: 1; }
+.set-well[data-faces="2"] > img:nth-of-type(2), .set-well[data-faces="3"] > img:nth-of-type(3) { left: 50% !important; bottom: 26% !important; width: 42% !important; transform: translateX(-50%); z-index: 2; }
+/* tessera moneta */
+button.case-chip-add { color: #00e5ff; background: rgba(14, 30, 58, 0.9); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.45); min-height: 24px; }
+.coin-case[data-owned="0"] .coin-case-main > span:first-child { padding-right: 80px; }
+.coin-case-main { padding-bottom: 11px; }
