@@ -14,7 +14,7 @@ import { mergeEntries, ordinaryEntries } from "@/data/entries";
 import { ORDINARY_FACES } from "@/data/ordinarie";
 import { ordinaryImg } from "@/data/ordinarie-img";
 import { albumTotals, setContribution } from "@/data/album-totals";
-import { circulatedUnit, formatEUR, formatFace, gradeUnit, latestSighting, marketQuote, quotedUnit, valueOrigin } from "@/data/values";
+import { UPCOMING_YEAR, circulatedUnit, formatEUR, formatFace, gradeUnit, latestSighting, marketQuote, quotedUnit, valueOrigin } from "@/data/values";
 import { backupSummary, exportBackup, parseBackup } from "@/lib/backup";
 import { FACTS, formatIssued, MINT_CITY } from "@/data/facts";
 import { formatMintage, RARITY_NAME, rarityDetail, rarityOf } from "@/data/rarity";
@@ -61,7 +61,9 @@ function commonSrc(year, id = "") {
 	return oldMap(year, id) ? "/coins/common-2002.webp" : "/coins/common-2007.webp";
 }
 function CoinFace({ id, alt, owned, className, mark, sizes = "96px", hero = false, year }) {
-	const [failed, setFailed] = useState(false);
+	// Annunciata e non ancora uscita: la foto non esiste, si mostra subito la sigla.
+	const upcoming = /^[a-z]{2}-(\d{4})-\d+$/.test(id) && Number(id.slice(3, 7)) >= UPCOMING_YEAR;
+	const [failed, setFailed] = useState(upcoming);
 	// Un'immagine che non arriva si riprova da sola tre volte prima di mostrare la sigla: sul telefono capita spesso.
 	const [attempt, setAttempt] = useState(0);
 	const imgRef = useRef(null);
@@ -77,7 +79,7 @@ function CoinFace({ id, alt, owned, className, mark, sizes = "96px", hero = fals
 		retryTimer.current = window.setTimeout(() => setAttempt((n) => n + 1), 900 * (attempt + 1));
 	};
 	useEffect(() => {
-		setFailed(false);
+		setFailed(upcoming);
 		setAttempt(0);
 		return () => window.clearTimeout(retryTimer.current);
 	}, [id, src]);
@@ -580,7 +582,7 @@ export function AlbumApp() {
 		<MotionConfig reducedMotion="user">
 		<div className="min-h-dvh text-cream">
 			{offline ? <p className="bg-raised px-4 py-1 text-center text-xs text-muted">Sei senza rete. L'album funziona lo stesso.</p> : null}
-			<AppHeader owned={officialOwned} total={COINS.length} valueLine={valueLine} onValue={() => go("valore")} onMore={() => setMoreOpen(true)} />
+			<AppHeader owned={officialOwned} total={COINS.filter((coin) => coin.year < UPCOMING_YEAR || (holdings[coin.id]?.qty ?? 0) > 0).length} valueLine={valueLine} onValue={() => go("valore")} onMore={() => setMoreOpen(true)} />
 			<motion.main key={mainView} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: [0.2, 0.7, 0.2, 1] }} className="mx-auto max-w-3xl px-4 pt-3 pb-32">
 				{!uiReady ? null : (
 					<>
@@ -1116,7 +1118,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 		window.addEventListener("album:foto", onShot);
 		return () => { live = false; window.removeEventListener("album:foto", onShot); };
 	}, [coin.id]);
-	const stockFront = coin.ordinary ? ordinaryImg(coin.id) : coinSrc(coin.id);
+	const stockFront = coin.ordinary ? ordinaryImg(coin.id) : !coin.custom && coin.year >= UPCOMING_YEAR ? null : coinSrc(coin.id);
 	const frontSrc = ownFront ?? stockFront;
 	const has3d = !coin.custom && Boolean(frontSrc);
 	const [priceDraft, setPriceDraft] = useState(holding.valueOverride != null ? String(holding.valueOverride).replace(".", ",") : "");
@@ -1224,7 +1226,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 													<span className="text-gold">{"★".repeat(stars)}</span> {RARITY_NAME[stars]}
 												</>
 											) : (
-												"Tiratura non pubblicata"
+												(!coin.custom && !coin.ordinary && coin.year >= UPCOMING_YEAR ? "Annunciata, non ancora emessa" : "Tiratura non pubblicata")
 											)}
 											{coin.mintage ? <span className="tabular-nums"> · {formatMintage(coin.mintage)} pezzi</span> : null}
 										</>

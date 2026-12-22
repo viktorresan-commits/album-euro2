@@ -1,3 +1,4 @@
+import { ordinaryCat } from "./ordinarie-cat.ts";
 import type { CustomCoin } from "@/lib/collection";
 import { COINS, type Coin } from "@/data/coins";
 import { MINTAGE } from "@/data/mintages";
@@ -41,7 +42,7 @@ export function ordinaryEntries(): Entry[] {
     series: null,
     common: null,
     face: 2,
-    mintage: null,
+    mintage: ordinaryCat(year.id)?.mintage ?? null,
     custom: false,
     medal: false,
     ordinary: true,

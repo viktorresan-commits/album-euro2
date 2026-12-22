@@ -708,3 +708,13 @@ nav[aria-label="Sezioni"]::before {
   position: relative;
   z-index: 1;
 }
+
+/* Ordinarie: ogni anno è una moneta in una tasca dell'album. */
+.year-coin {
+	background: linear-gradient(180deg, rgba(22, 38, 79, 0.55), rgba(10, 18, 40, 0.7));
+	box-shadow: inset 0 0 0 1px rgba(143, 160, 196, 0.22);
+}
+.year-coin-on {
+	background: linear-gradient(180deg, rgba(243, 208, 122, 0.16), rgba(10, 18, 40, 0.7));
+	box-shadow: inset 0 0 0 1px rgba(243, 208, 122, 0.55);
+}

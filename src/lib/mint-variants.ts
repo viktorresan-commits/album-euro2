@@ -1,5 +1,5 @@
 import { FACTS, MINT_CITY } from "../data/facts.ts";
-import { estimatedUnit, marketQuote, quotedUnit } from "../data/values.ts";
+import { estimatedUnit, isMint, marketQuote, quotedUnit } from "../data/values.ts";
 import type { Grade, Holding, MintVariant } from "./collection.ts";
 
 export type MintPlan = { letter: string; label: string; mintage: number | null };
@@ -89,6 +89,10 @@ export function variantUnit(
   if (holding.valueOverride != null && Number.isFinite(holding.valueOverride)) {
     return { price: round2(holding.valueOverride), source: "tuo" };
   }
+  // Regola dell'album: una moneta tua vale il facciale finché non è segnata fior di conio o fondo specchio.
+  if (holding.qty > 0 && !coin.custom && !coin.medal && !isMint(variant.grade ?? holding.grade)) {
+    return { price: coin.face ?? 2, source: "facciale" };
+  }
   const seen = variant.sightings?.at(-1);
   if (seen) return { price: seen.price, source: "quotazione" };
   const letterQuote = marketQuote(`${coin.id}@${letter}`);
@@ -173,7 +177,8 @@ export function catalogUnitInSet(
   return quotedUnit(
     { id: coin.id, code: coin.code ?? "", year: coin.year ?? 2000, face: coin.face, mintage: coin.mintage, custom: coin.custom, medal: coin.medal, ordinary: coin.ordinary },
     holding ?? null,
-    grade,
+    // Dentro un cofanetto l'ordinaria resta al facciale: il catalogo anno per anno vale per la moneta sciolta.
+    coin.ordinary ? null : grade,
   ).price;
 }
 

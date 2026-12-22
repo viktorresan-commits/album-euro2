@@ -1,3 +1,4 @@
+import { ordinaryCat } from "../data/ordinarie-cat.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { albumTotals } from "../data/album-totals.ts";
@@ -158,9 +159,12 @@ test("senza un tuo valore il cofanetto vale la somma del contenuto e non raddopp
 });
 
 test("l’ordinaria vale il facciale, non la stima da tiratura", () => {
-  const totals = albumTotals([ordinary], { "ord-fr-1-1999": holding() }, []);
+  const totals = albumTotals([ordinary], { "ord-fr-1-1999": { ...holding(), grade: null } }, []);
   assert.equal(totals.ordinary.valued, 2);
   assert.equal(totals.ordinary.nominal, 2);
+  // Segnata fior di conio vale il catalogo di quell'anno, se è stato letto.
+  const mint = albumTotals([ordinary], { "ord-fr-1-1999": holding() }, []);
+  assert.equal(mint.ordinary.valued, ordinaryCat("ord-fr-1-1999")?.price ?? 2);
   const withMine = albumTotals([ordinary], { "ord-fr-1-1999": holding({ valueOverride: 9 }) }, []);
   assert.equal(withMine.ordinary.valued, 9);
   const quoted = albumTotals(

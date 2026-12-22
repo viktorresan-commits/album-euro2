@@ -2,7 +2,16 @@ import { Flag } from "@/components/flags";
 import { ORDINARY_FACES } from "@/data/ordinarie";
 import { ordinaryImg } from "@/data/ordinarie-img";
 import { MINT_CITY } from "@/data/facts";
+import { ORD_CAT_AS_OF, ORD_CAT_SOURCE, ordinaryCat, type OrdinaryCat } from "@/data/ordinarie-cat";
+import { formatEUR } from "@/data/values";
 import { holdingOf, type Holding } from "@/lib/collection";
+
+/** 4.990.000 → «4,99 mln»; 250.000 → «250 mila». */
+function shortMintage(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toLocaleString("it-IT", { maximumFractionDigits: n >= 10_000_000 ? 0 : 2 })} mln`;
+  if (n >= 1_000) return `${Math.round(n / 1_000).toLocaleString("it-IT")} mila`;
+  return n.toLocaleString("it-IT");
+}
 
 const LETTERS = ["A", "D", "F", "G", "J"];
 
@@ -39,21 +48,44 @@ export function OrdinaryBoard({
   if (visible.length === 0) {
     return <p className="mt-6 text-sm text-muted">Nessuna faccia ordinaria con questi filtri.</p>;
   }
+  const shownIds = visible.flatMap((face) => face.years.map((item) => `${face.id}-${item}`));
+  const mine = shownIds.filter((id) => holdingOf(holdings, id).qty > 0);
+  const minePieces = mine.reduce((sum, id) => sum + holdingOf(holdings, id).qty, 0);
+  const mineMint = mine.reduce((sum, id) => sum + holdingOf(holdings, id).qty * (ordinaryCat(id)?.price ?? 2), 0);
+  const read = shownIds.filter((id) => ordinaryCat(id)).length;
   return (
     <div className="mt-4">
       <h2 className="font-display text-2xl">Ordinarie</h2>
-      <p className="mt-1 text-sm text-muted">
-        Faccia nazionale, non commemorativa. Il valore è 2 €, salvo un prezzo tuo o una quotazione. Per ogni faccia vedi dritto e rovescio; aprendo un anno la moneta si gira in 3D. Foto delle facce nazionali: Banca centrale europea.
+      <section className="set-summary mt-3 grid grid-cols-3 gap-2 rounded-3xl p-3" aria-label="Le tue ordinarie">
+        <div>
+          <p className="text-[11px] text-muted">Pezzi tuoi</p>
+          <p className="font-display text-xl tabular-nums">{minePieces}</p>
+        </div>
+        <div>
+          <p className="text-[11px] text-muted">Valgono</p>
+          <p className="font-display text-xl tabular-nums text-gold">{formatEUR(minePieces * 2)}</p>
+        </div>
+        <div>
+          <p className="text-[11px] text-muted">Se fior di conio</p>
+          <p className="font-display text-xl tabular-nums text-[#7fd6a0]">{read > 0 && minePieces > 0 ? formatEUR(mineMint) : "—"}</p>
+        </div>
+      </section>
+      <p className="mt-2 text-xs leading-relaxed text-muted">
+        Ogni anno è una moneta: sotto vedi il valore di catalogo da fior di conio e la tiratura, dove li ho letti ({read} anni su {shownIds.length}; fonte {ORD_CAT_SOURCE}, {ORD_CAT_AS_OF.split("-").reverse().join("/")}). Una moneta che ha circolato vale 2 €. La foto è quella del disegno (Banca centrale europea): l'anno inciso può essere un altro, quello giusto è scritto sotto.
       </p>
       <ul className="mt-3">
         {visible.map((face) => {
           const ownedYears = face.years.filter((item) => holdingOf(holdings, `${face.id}-${item}`).qty > 0).length;
+          const cats = face.years.map((item) => ({ year: item, cat: ordinaryCat(`${face.id}-${item}`) })).filter((row) => row.cat);
+          const prices = cats.map((row) => (row.cat as OrdinaryCat).price);
+          const best = cats.length > 0 ? cats.reduce((top, row) => ((row.cat as OrdinaryCat).price > (top.cat as OrdinaryCat).price ? row : top)) : null;
+          const front = ordinaryImg(face.id, true);
           return (
             <li key={face.id} className="mt-3 rounded-3xl border border-line bg-surface p-3.5">
               <div className="flex items-start gap-3">
                 <span className="flex shrink-0 items-center" aria-hidden="true">
-                  {ordinaryImg(face.id) ? <img src={ordinaryImg(face.id, true) as string} alt="" loading="lazy" className="set-coin relative z-[1] size-16 rounded-full bg-cream object-cover" /> : null}
-                  <img src={face.start < 2007 ? "/coins/common-2002.webp" : "/coins/common-2007.webp"} alt="" loading="lazy" className={"size-14 rounded-full bg-cream object-cover ring-1 ring-line" + (ordinaryImg(face.id) ? " -ml-4" : "")} />
+                  {front ? <img src={front} alt="" loading="lazy" className="set-coin relative z-[1] size-16 rounded-full bg-cream object-cover" /> : null}
+                  <img src={face.start < 2007 ? "/coins/common-2002.webp" : "/coins/common-2007.webp"} alt="" loading="lazy" className={"size-14 rounded-full bg-cream object-cover ring-1 ring-line" + (front ? " -ml-4" : "")} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -71,9 +103,20 @@ export function OrdinaryBoard({
                   </p>
                 </div>
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-muted">{face.note}</p>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/60" aria-hidden="true">
+                <div className="h-full rounded-full bg-gold" style={{ width: `${Math.round((ownedYears / Math.max(1, face.years.length)) * 100)}%` }} />
+              </div>
+              {prices.length > 0 && best ? (
+                <p className="mt-2 text-xs leading-relaxed text-cream">
+                  Fior di conio: da {formatEUR(Math.min(...prices))} a {formatEUR(Math.max(...prices))}. L'anno che vale di più è il {best.year}
+                  {(best.cat as OrdinaryCat).mintage ? ` (${shortMintage((best.cat as OrdinaryCat).mintage as number)} pezzi)` : ""}.
+                </p>
+              ) : (
+                <p className="mt-2 text-xs leading-relaxed text-muted">Valore di catalogo e tiratura di questa faccia non ancora letti.</p>
+              )}
+              <p className="mt-1 text-xs leading-relaxed text-muted">{face.note}</p>
               {face.designer ? <p className="mt-1 text-xs text-muted-2">Disegnatore: {face.designer}</p> : null}
-              <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={`Anni ${face.country} ${face.title}`}>
+              <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label={`Anni ${face.country} ${face.title}`}>
                 {face.years
                   .filter((item) => year === "tutti" || year === "prima" || item === year)
                   .map((item) => {
@@ -81,35 +124,33 @@ export function OrdinaryBoard({
                     const holding = holdingOf(holdings, id);
                     const on = holding.qty > 0;
                     const setOnly = (face.setOnly ?? []).includes(item);
+                    const cat = ordinaryCat(id);
+                    const rare = Boolean(cat && (cat.price >= 10 || (cat.mintage != null && cat.mintage < 1_000_000)));
                     return (
-                      <span key={id} className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          aria-pressed={on}
-                          aria-label={`${face.country} ${item}`}
-                          className={
-                            "grid size-11 place-items-center rounded-xl text-sm leading-none tabular-nums " +
-                            (on ? "bg-gold font-semibold text-ink" : "bg-raised text-cream") +
-                            (setOnly ? " ring-1 ring-dashed ring-line" : on ? "" : " ring-1 ring-line")
-                          }
-                          onClick={() => onQty(id, on ? 0 : 1)}
-                        >
-                          <span>
-                            <span aria-hidden="true">’{String(item).slice(2)}</span>
-                            <span className="sr-only">{item}</span>
-                            {setOnly ? <span className="block text-[9px] font-semibold uppercase tracking-wide">cof</span> : null}
+                      <div key={id} className={"year-coin relative rounded-2xl px-1.5 pt-2 pb-1.5 text-center " + (on ? "year-coin-on" : "")}>
+                        <button type="button" aria-pressed={on} aria-label={`${face.country} ${item}`} className="block w-full" onClick={() => onQty(id, on ? 0 : 1)}>
+                          <span className="relative mx-auto block size-[58px]">
+                            {front ? (
+                              <img src={front} alt="" loading="lazy" className={"size-[58px] rounded-full bg-cream object-cover " + (on ? "set-coin" : "opacity-55 grayscale-[35%] ring-1 ring-line")} />
+                            ) : (
+                              <span className="grid size-[58px] place-items-center rounded-full bg-raised text-xs text-muted ring-1 ring-line">2 €</span>
+                            )}
+                            {on ? <span className="absolute -top-1 -right-1 grid size-5 place-items-center rounded-full bg-gold text-[11px] font-bold text-ink" aria-hidden="true">✓</span> : null}
+                          </span>
+                          <span className={"mx-auto -mt-2.5 relative block w-fit rounded-full px-2 py-0.5 text-[13px] font-semibold tabular-nums " + (on ? "bg-gold text-ink" : "bg-ink text-cream ring-1 ring-line")}>{item}</span>
+                          <span className={"mt-1 block text-[12.5px] leading-tight tabular-nums " + (rare ? "font-semibold text-gold" : "text-cream")}>
+                            {cat ? formatEUR(cat.price) : "—"}
+                          </span>
+                          <span className="block text-[10.5px] leading-tight text-muted tabular-nums">
+                            {setOnly ? "solo cofanetto" : cat?.mintage ? `${shortMintage(cat.mintage)} pezzi` : cat ? "tiratura non nota" : "non letto"}
                           </span>
                         </button>
                         {on ? (
-                          <button
-                            type="button"
-                            className="min-h-11 px-1 text-xs text-gold"
-                            onClick={() => onOpen(id)}
-                          >
+                          <button type="button" className="mt-0.5 min-h-9 w-full text-xs font-medium text-gold" onClick={() => onOpen(id)}>
                             Scheda
                           </button>
                         ) : null}
-                      </span>
+                      </div>
                     );
                   })}
               </div>

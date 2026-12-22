@@ -1,3 +1,4 @@
+import { ORD_CAT_AS_OF, ORD_CAT_SOURCE, ordinaryCat } from "./ordinarie-cat.ts";
 import { COINS, type Coin } from "./coins.ts";
 import { MINTAGE } from "./mintages.ts";
 import { MARKET, type MarketQuote } from "./quotes.ts";
@@ -6,6 +7,8 @@ import { dbBase, dbLetter, dbProof, dbStamp } from "../lib/price-db.ts";
 
 /** Valore facciale. Una commemorativa resta spendibile a 2 euro. */
 export const FACE_VALUE = 2;
+/** Dal 2027 in poi le monete sono solo annunciate, finché non arrivano tiratura e quotazione. */
+export const UPCOMING_YEAR = 2027;
 
 const MICRO = new Set(["AD", "MC", "SM", "VA"]);
 
@@ -19,6 +22,8 @@ export function catalogValue(coin: Priced): number {
   if (coin.custom) return coin.medal ? 0 : (coin.face ?? FACE_VALUE);
   const mintage = coin.mintage ?? MINTAGE[coin.id];
   if (mintage && mintage > 0) return priceFromMintage(mintage);
+  // Annunciata e non ancora emessa: nessuna stima, vale il facciale finché non esce.
+  if (coin.year >= UPCOMING_YEAR) return FACE_VALUE;
   return baseValue(coin);
 }
 
@@ -144,6 +149,8 @@ export type QuoteKind = "vista" | "mercato" | "stima";
 export function marketQuote(id: string): MarketQuote | null {
   const hand = MARKET[id];
   if (hand) return hand;
+  const plain = ordinaryCat(id);
+  if (plain) return { price: plain.price, asOf: ORD_CAT_AS_OF, quality: "non circolata", source: ORD_CAT_SOURCE, note: "Valore di catalogo per la moneta ordinaria di quell'anno, mai circolata." };
   const [base, letter] = id.split("@");
   const row = letter ? dbLetter(base, letter) : dbBase(base);
   if (!row) return null;
@@ -191,6 +198,8 @@ export function quotedUnit(
   }
   const seen = holding ? latestSighting(holding) : null;
   if (seen) return { price: seen.price, kind: "vista" };
+  const plain = coin.ordinary ? ordinaryCat(coin.id) : null;
+  if (plain && !mine && isMint(grade) && holding && holding.qty > 0) return { price: plain.price, kind: "mercato" };
   const market = coin.custom ? null : MARKET[coin.id];
   if (market && grade === "circolata" && !mine) return { price: circulatedUnit(coin), kind: "stima" };
   if (market) return { price: market.price, kind: "mercato" };
@@ -203,6 +212,7 @@ export function quotedUnit(
 
 /** Prezzo di una moneta in uno stato di conservazione: dal catalogo se c'è, altrimenti dalla formula. */
 export function gradeUnit(coin: Priced, grade: Grade | null): number {
+  if (coin.ordinary && isMint(grade)) return ordinaryCat(coin.id)?.price ?? estimatedUnit(coin, grade, null);
   if (coin.custom || coin.ordinary || coin.medal) return estimatedUnit(coin, grade, null);
   if (grade === "circolata") return circulatedUnit(coin);
   const hand = MARKET[coin.id];

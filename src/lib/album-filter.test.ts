@@ -25,7 +25,7 @@ const base = {
 test("l'album appena aperto elenca tutte le commemorative, anche a quantità zero", () => {
   const list = filterAlbum(commemorative, {}, [], base);
   assert.equal(list.length, COINS.length);
-  assert.equal(list.length, 626);
+  assert.equal(list.length, 651);
 });
 
 test("Tutte tiene commemorative e ordinarie", () => {
@@ -41,5 +41,5 @@ test("Tutte tiene commemorative e ordinarie", () => {
   };
   const list = filterAlbum([...commemorative, ordinary], {}, [], { ...base, scope: "tutte" });
   assert.equal(list.some((coin) => coin.id === "ord-fr-1-1999"), true);
-  assert.equal(list.filter((coin) => !coin.ordinary).length, 626);
+  assert.equal(list.filter((coin) => !coin.ordinary).length, 651);
 });

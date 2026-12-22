@@ -8,11 +8,14 @@ import { parseHistoricalImport } from "./price-history.ts";
 import { dbBase, dbLetter, dbProof } from "./price-db.ts";
 
 test("ogni commemorativa del catalogo ha almeno un prezzo nel database", () => {
-  const missing = COINS.filter((coin) => !(PRICE_DB[coin.id]?.length > 0)).map((coin) => coin.id);
+  // Le annunciate (dal 2027) non hanno ancora un prezzo: entrano nel database quando escono.
+  const issued = COINS.filter((coin) => coin.year < 2027);
+  assert.equal(COINS.length - issued.length, 25);
+  const missing = issued.filter((coin) => !(PRICE_DB[coin.id]?.length > 0)).map((coin) => coin.id);
   assert.deepEqual(missing, []);
   assert.equal(Object.keys(PRICE_DB).filter((id) => !COINS.some((coin) => coin.id === id)).length, 0);
   for (const rows of Object.values(PRICE_DB)) for (const row of rows) assert.ok(row.p >= 2 && row.p < 10000, `prezzo fuori scala: ${row.p}`);
-  assert.equal(Object.keys(PRICE_DB_URL).length, COINS.length);
+  assert.equal(Object.keys(PRICE_DB_URL).length, issued.length);
 });
 
 test("la moneta base è la sciolta, o la lettera meno cara, o l'unica variante", () => {
@@ -66,7 +69,7 @@ test("una moneta circolata vale il facciale, anche se rara; fior di conio vale l
 });
 
 test("il database scaricato si può ricaricare nell'app", () => {
-  const coins = COINS.slice(0, 60).map((coin) => ({ ...coin, face: 2, mintage: null }));
+  const coins = COINS.filter((coin) => coin.year < 2027).slice(0, 60).map((coin) => ({ ...coin, face: 2, mintage: null }));
   const lines = coins.flatMap((coin) => coinLines(coin, null, "2026-12-20"));
   assert.ok(lines.some((row) => row.tipo === "emissione"));
   assert.ok(lines.some((row) => row.tipo === "catalogo" && row.zecca === "A"));

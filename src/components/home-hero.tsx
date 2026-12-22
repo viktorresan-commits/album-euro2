@@ -1,3 +1,4 @@
+import { UPCOMING_YEAR } from "@/data/values";
 import { useMemo } from "react";
 import { ChevronRight, Compass, Map as MapIcon, TrendingUp } from "lucide-react";
 import { Flag } from "@/components/flags";
@@ -41,9 +42,13 @@ export function HomeHero({
     const countries = new Map<string, { key: string; owned: number; all: number; code: string }>();
     const recent: { id: string; title: string; at: string }[] = [];
     let owned = 0;
+    let counted = 0;
     for (const coin of coins) {
       const holding = holdingOf(holdings, coin.id);
       const has = holding.qty > 0;
+      // Le annunciate e non ancora uscite non contano come mancanti.
+      if (coin.year >= UPCOMING_YEAR && !has) continue;
+      counted += 1;
       if (has) {
         owned += 1;
         if (holding.addedAt) recent.push({ id: coin.id, title: coin.title, at: holding.addedAt });
@@ -64,7 +69,7 @@ export function HomeHero({
     if (year) goals.push({ kind: "anno", label: year.key, owned: year.owned, all: year.all, value: year.key });
     if (country) goals.push({ kind: "paese", label: country.key, code: countries.get(country.key)?.code, owned: country.owned, all: country.all, value: country.key });
     return {
-      total: coins.length,
+      total: counted,
       owned,
       touched: [...countries.values()].filter((row) => row.owned > 0).length,
       countries: countries.size,

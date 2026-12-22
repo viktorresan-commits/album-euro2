@@ -120,7 +120,7 @@ export function Valore({
         pieces: h.qty,
         sure: h.qty * (coin.custom ? now : face),
         valueAt: isMint(h.grade) && !coin.custom ? (date) => h.qty * Math.max(face, priceAt(series, date) ?? now) : () => h.qty * now,
-        marketAt: coin.custom || coin.ordinary ? () => h.qty * now : market,
+        marketAt: coin.custom ? () => h.qty * now : market,
       });
     }
     const raw = sets.filter((set) => set.qty >= 1).map((set) => ({ set, value: setContribution(set, { byId, metal: { argento: null, oro: null }, holdings }) ?? 0 }));
