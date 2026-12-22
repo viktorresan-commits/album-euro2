@@ -3,7 +3,7 @@ import { bullionQuotes, bullionRowFor, hasMarketRow } from "@/lib/bullion-quotes
 import { goldSeries } from "@/data/gold-history";
 import { gramsFrom, infoQuery, lookupInfo } from "@/lib/piece-info";
 import { useMetalAuto } from "@/lib/use-metal-auto";
-import { fillKnown, isUnita, knownPiece, pieceMintage, pieceYear, searchable } from "@/lib/known-pieces";
+import { fillKnown, isUnita, knownPiece, knownMedal, pieceMintage, pieceYear, searchable } from "@/lib/known-pieces";
 import { onceToday } from "@/lib/once-today";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COINS } from "@/data/coins";
@@ -354,7 +354,7 @@ function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece
     onDone(next, total, date);
   }
   return (
-    <div className="mt-3">
+    <div className="mt-3" hidden={(set.freePieces ?? []).every((piece) => !searchable(piece.description))}>
       <button type="button" disabled={state.busy} className="min-h-11 w-full rounded-full px-4 text-sm font-medium text-gold ring-1 ring-gold/60 disabled:opacity-60" onClick={run}>
         {state.busy ? "Cerco…" : "Aggiorna il prezzo di ogni pezzo"}
       </button>
@@ -413,6 +413,7 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
   const stale = Boolean(set.info) && preferred.length > 0 && (set.info?.rows.length ?? 0) === 0 && !preferred.some(([, title]) => title === set.info?.title);
   // Medaglie e pezzi senza valore facciale: una voce cercata per nome sarebbe la biografia o un argomento vicino, non il pezzo.
   const medal = set.contents.length === 0 && (set.freePieces ?? []).length > 0 && (set.freePieces ?? []).every((piece) => !searchable(piece.description)) && !searchable(set.title);
+  const medalType = medal ? knownMedal(set.title, (set.freePieces ?? []).map((piece) => piece.description)) : null;
   const asked = useRef("");
   async function run(pick?: { title: string; lang: "it" | "en" }) {
     setState("busy");
@@ -431,8 +432,12 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
   useEffect(() => {
     // Solo pezzi fuori catalogo: per le 2 euro la scheda c'è già nell'app.
     if (medal) {
-      if (set.info && asked.current !== set.id) {
-        asked.current = set.id;
+      if (asked.current === set.id) return;
+      asked.current = set.id;
+      // Un modello noto ha la sua scheda; altrimenti una voce presa per nome in passato si toglie.
+      if (medalType && set.info?.url !== medalType.url) {
+        onInfo({ title: medalType.name, url: medalType.url, text: medalType.text, rows: medalType.rows, lang: "it", date: new Date().toISOString().slice(0, 10), others: [] }, null);
+      } else if (!medalType && set.info) {
         onInfo(null, null);
       }
       return;
@@ -464,7 +469,7 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
           <p className="mt-2 text-xs leading-relaxed text-muted">
             Fonte:{" "}
             <a href={info.url} target="_blank" rel="noreferrer" className="text-gold underline underline-offset-4">
-              Wikipedia{info.lang === "en" ? " in inglese" : ""}
+              {medalType && info.url === medalType.url ? medalType.source : `Wikipedia${info.lang === "en" ? " in inglese" : ""}`}
             </a>
             , {info.date.split("-").reverse().join("/")}
           </p>
@@ -491,7 +496,7 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
         <a href={google} target="_blank" rel="noreferrer" className="grid min-h-11 place-items-center rounded-full px-4 text-sm ring-1 ring-line">
           Cerca su Google
         </a>
-        {info ? (
+        {info && !medalType ? (
           <button type="button" className="min-h-11 px-2 text-sm text-muted" onClick={() => onInfo(null, null)}>
             Togli
           </button>
@@ -1568,7 +1573,7 @@ export function Cofanetti({
                           })}
                         </div>
                         <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                          {bullionOnly(set) ? "Moneta da investimento: vale la quotazione dell'oro di oggi, uguale da circolata e da fior di conio." : set.grade === "fdc" || set.grade === "fs" ? "Fior di conio: conta il prezzo pieno degli annunci." : "Circolato: conta l'annuncio più basso, mai sotto il valore del metallo; le 2 euro contano 2 €."}
+                          {pieces.length > 0 && set.contents.length === 0 && pieces.every((piece) => !searchable(piece.description)) ? "Medaglia: vale il suo metallo al prezzo di oggi, uguale in entrambi i casi. Non esistono annunci da confrontare." : bullionOnly(set) ? "Moneta da investimento: vale la quotazione dell'oro di oggi, uguale da circolata e da fior di conio." : set.grade === "fdc" || set.grade === "fs" ? "Fior di conio: conta il prezzo pieno degli annunci." : "Circolato: conta l'annuncio più basso, mai sotto il valore del metallo; le 2 euro contano 2 €."}
                         </p>
                       </>
                     );
@@ -1679,7 +1684,9 @@ export function Cofanetti({
                   const known = knownPiece(`${list[0]?.description ?? ""} ${rest.title}`);
                   const freePieces = list.map((piece, index) => {
                     // Metallo, peso e titolo del tipo, dove mancano; poi il peso letto dalla scheda, se c'è un pezzo solo.
-                    const filled = fillKnown(piece);
+                    const type = info ? knownMedal(rest.title, list.map((row) => row.description)) : null;
+                    // Medaglia di un modello noto: metallo, peso e millesimi del modello, solo dove non hai scritto i tuoi.
+                    const filled = type && info?.url === type.url ? { ...piece, metal: piece.metal === "altro" ? type.metal : piece.metal, weight: piece.weight ?? type.weight, fineness: piece.fineness ?? type.fineness } : fillKnown(piece);
                     return index === 0 && list.length === 1 && filled.weight == null && fill != null ? { ...filled, weight: fill } : filled;
                   });
                   // Il paese: quello del tipo (la sterlina è del Regno Unito), se non l'hai già scritto.

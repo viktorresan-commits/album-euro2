@@ -83,3 +83,11 @@ test("searchable: monete sì, medaglie no", () => {
   assert.equal(searchable("Grande Giubileo del 2000"), false);
   assert.equal(searchable("LA CONOSCENZA ILLUMINA IL FUTURO"), false);
 });
+
+import { knownMedal } from "./known-pieces.ts";
+
+test("knownMedal: solo le medaglie del Giubileo 2000", () => {
+  assert.equal(knownMedal("Grande Giubileo del 2000", ["Giovanni Paolo II", "Padre Pio"])?.fineness, 750);
+  assert.equal(knownMedal("Medaglie", ["Padre Pio"]), null);
+  assert.equal(knownMedal("Giubileo 2000", ["2 euro 2000"]), null);
+});

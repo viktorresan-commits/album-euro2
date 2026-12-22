@@ -350,7 +350,7 @@ function normalizeSet(row: CoinSet): CoinSet {
 
 /** La scheda letta online: solo voci di Wikipedia, testi accorciati. */
 function cleanInfo(info: SetInfo | undefined): SetInfo | null {
-  if (!info || typeof info.title !== "string" || !/^https:\/\/(it|en)\.wikipedia\.org\//.test(String(info.url))) return null;
+  if (!info || typeof info.title !== "string" || !/^https:\/\/((it|en)\.wikipedia\.org|www\.cicala\.it)\//.test(String(info.url))) return null;
   return {
     title: info.title.slice(0, 200),
     url: info.url.slice(0, 400),

@@ -96,3 +96,32 @@ export function searchable(description: string): boolean {
   if (knownPiece(description)) return true;
   return /\d+(?:[.,]\d+)?\s*(lire|lira|euro|cent\b|centesimi|franc[oh]i?|francs?|dollar[io]?|dollars?|marc[oh]i?|mark|sterlin[ae]|pesos?|coron[ae]|scud[oi]|ducat[oi]|fiorin[oi]|gulden|pesetas?|scellin[oi]|rubl[oi]|soldi|baiocc|talle?r|\$|£)/i.test(description);
 }
+
+export type KnownMedal = { name: string; metal: "oro"; weight: number; fineness: number; rows: [string, string][]; text: string; url: string; source: string };
+
+/**
+ * Medaglie-ciondolo d'oro del Giubileo del 2000 (retro con il logo smaltato «Iubilaeum A.D. 2000»): dati del modello
+ * ancora a listino da un gioielliere, letti il 22/12/2026. Sono i dati del modello da 18 mm: un esemplare più grande pesa di più.
+ */
+const JUBILEE_2000: KnownMedal = {
+  name: "Medaglia del Giubileo 2000, oro 18 carati",
+  metal: "oro",
+  weight: 4.8,
+  fineness: 750,
+  rows: [
+    ["Tipo", "medaglia-ciondolo commemorativa"],
+    ["Metallo", "oro giallo 750‰ (18 carati)"],
+    ["Peso", "4,80 g nel modello da 18 mm"],
+    ["Diametro", "18 mm"],
+    ["Retro", "logo del Giubileo smaltato, «Iubilaeum A.D. 2000»"],
+  ],
+  text: "Sono i dati del modello ancora in vendita, non una misura dei tuoi pezzi: se una medaglia è più grande pesa di più. Pesala e correggi il peso in Modifica; il punzone sul bordo conferma i millesimi.",
+  url: "https://www.cicala.it/en/joannes-paulus-ii-medal-in-18kt-yellow-gold",
+  source: "Cicala gioielli",
+};
+
+export function knownMedal(title: string, descriptions: string[]): KnownMedal | null {
+  const text = [title, ...descriptions].join(" ");
+  if (descriptions.some((item) => searchable(item))) return null;
+  return /giubileo|iubilaeum|jubil/i.test(text) && /\b2000\b/.test(text) ? JUBILEE_2000 : null;
+}
