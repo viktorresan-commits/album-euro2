@@ -1,6 +1,6 @@
 import { Flag } from "@/components/flags";
 import { ORDINARY_FACES } from "@/data/ordinarie";
-import { ordinaryImg } from "@/data/ordinarie-img";
+import { ordinaryBack, ordinaryImg } from "@/data/ordinarie-img";
 import { MINT_CITY } from "@/data/facts";
 import { ORD_CAT_AS_OF, ORD_CAT_SOURCE, ordinaryCat, type OrdinaryCat } from "@/data/ordinarie-cat";
 import { formatEUR } from "@/data/values";
@@ -85,7 +85,7 @@ export function OrdinaryBoard({
               <div className="flex items-start gap-3">
                 <span className="flex shrink-0 items-center" aria-hidden="true">
                   {front ? <img src={front} alt="" loading="lazy" className="set-coin relative z-[1] size-16 rounded-full bg-cream object-cover" /> : null}
-                  <img src={face.start < 2007 ? "/coins/common-2002.webp" : "/coins/common-2007.webp"} alt="" loading="lazy" className={"size-14 rounded-full bg-cream object-cover ring-1 ring-line" + (front ? " -ml-4" : "")} />
+                  <img src={ordinaryBack(face.id, face.start < 2007, true) ?? (face.start < 2007 ? "/coins/common-2002.webp" : "/coins/common-2007.webp")} alt="" loading="lazy" className={"size-14 rounded-full bg-cream object-cover ring-1 ring-line" + (front ? " -ml-4" : "")} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">

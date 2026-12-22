@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment -- il file è stato ricostruito dal bundle: i tipi espliciti non ci sono più, il controllo sta nei moduli importati */
 // @ts-nocheck
+import { ordinaryCat } from "@/data/ordinarie-cat";
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 import { Close as DialogClose, Content as DialogContent, Description as DialogDescription, Overlay as DialogOverlay, Portal as DialogPortal, Root as Dialog, Title as DialogTitle } from "@radix-ui/react-dialog";
@@ -12,7 +13,7 @@ import { holdScroll, leaveView, onViewBack, useBackClose } from "@/lib/back-stac
 import { COINS } from "@/data/coins";
 import { mergeEntries, ordinaryEntries } from "@/data/entries";
 import { ORDINARY_FACES } from "@/data/ordinarie";
-import { ordinaryImg } from "@/data/ordinarie-img";
+import { ordinaryImg, ordinaryBack } from "@/data/ordinarie-img";
 import { albumTotals, setContribution } from "@/data/album-totals";
 import { UPCOMING_YEAR, circulatedUnit, formatEUR, formatFace, gradeUnit, latestSighting, marketQuote, quotedUnit, valueOrigin } from "@/data/values";
 import { backupSummary, exportBackup, parseBackup } from "@/lib/backup";
@@ -58,7 +59,7 @@ function oldMap(year, id = "") {
 	return year < 2007 || (year === 2007 && /^((sm|va)-|ord-(it|sm|va|at|pt)-)/.test(id));
 }
 function commonSrc(year, id = "") {
-	return oldMap(year, id) ? "/coins/common-2002.webp" : "/coins/common-2007.webp";
+	return ordinaryBack(id, oldMap(year, id)) ?? (oldMap(year, id) ? "/coins/common-2002.webp" : "/coins/common-2007.webp");
 }
 function CoinFace({ id, alt, owned, className, mark, sizes = "96px", hero = false, year }) {
 	// Annunciata e non ancora uscita: la foto non esiste, si mostra subito la sigla.
@@ -1183,7 +1184,14 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 										{shownSide === "fronte" ? (ownFront ? "La tua foto" : "Lato nazionale") : oldMap(coin.year, coin.id) ? "Lato comune 2002" : "Lato comune 2007"}
 										<span className="text-muted-2">, tocca per girarla</span>
 										{coin.ordinary && !ownFront && shownSide === "fronte" ? (
-											<span className="mt-0.5 block text-xs text-muted-2">Foto d'archivio della BCE: il disegno è questo, ma l'anno inciso può non essere il {coin.year}. Per vedere il tuo pezzo, fotografalo in «La mia».</span>
+											<span className="mt-0.5 block text-xs text-muted-2">
+												Foto d'archivio della BCE: il disegno è questo, ma l'anno inciso può non essere il {coin.year}. Per vedere il tuo pezzo, fotografalo in «La mia».
+												{ordinaryCat(coin.id) ? (
+													<a href={ordinaryCat(coin.id).url} target="_blank" rel="noreferrer" className="mt-1 block min-h-9 font-medium text-gold underline underline-offset-4">
+														Vedi la foto vera del {coin.year} su euro-coins.tv
+													</a>
+												) : null}
+											</span>
 										) : null}
 									</p>
 									<button

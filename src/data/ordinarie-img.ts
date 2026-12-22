@@ -7,3 +7,12 @@ export function ordinaryImg(id: string, small = false): string | null {
   const face = id.replace(/^(ord-[a-z]{2}-\d+)-\d{4}$/, "$1");
   return WITH_IMAGE.has(face) ? `/coins/${small ? "sm/" : ""}${face}.webp` : null;
 }
+
+/**
+ * Lato comune di una moneta ordinaria con gli stessi toni della foto del suo dritto: le foto della BCE vengono da
+ * zecche diverse, e accanto a un lato comune unico sembravano due monete diverse. Stessa incisione, solo toni allineati.
+ */
+export function ordinaryBack(id: string, oldMap: boolean, small = false): string | null {
+  const face = id.replace(/^(ord-[a-z]{2}-\d+)-\d{4}$/, "$1");
+  return WITH_IMAGE.has(face) ? `/coins/${small ? "sm/" : ""}${face}-b${oldMap ? "02" : "07"}.webp` : null;
+}
