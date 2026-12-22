@@ -435,6 +435,8 @@ export function Coin3D({ front, back, title, onSide }: Props) {
         }
       }}
     >
+      <span className="coin-orbit" aria-hidden="true" />
+      <span className="coin-beam" aria-hidden="true" />
       {ready ? null : (
         <span className="coin-hero absolute inset-[32px] grid place-items-center overflow-hidden rounded-full bg-cream">
           <img src={front} alt="" className="size-full object-cover" />

@@ -103,7 +103,9 @@ export function HomeHero({
               </defs>
               <circle cx="68" cy="68" r="58" fill="url(#home-halo)" />
               {/* Anello esterno tratteggiato e tacche da cronometro */}
-              <circle cx="68" cy="68" r="61" fill="none" stroke="rgba(0,229,255,0.2)" strokeWidth="1" strokeDasharray="4.8 5.85" />
+              <circle className="gauge-orbit" cx="68" cy="68" r="61" fill="none" stroke="rgba(0,229,255,0.35)" strokeWidth="1" strokeDasharray="4.8 5.85" />
+              <circle className="gauge-segments" cx="68" cy="68" r="65.5" fill="none" stroke="#33c9ff" strokeOpacity="0.75" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="46 22 10 22 28 78" />
+              <circle className="gauge-segments-back" cx="68" cy="68" r="65.5" fill="none" stroke="#2979ff" strokeOpacity="0.4" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="18 120 34 240" />
               {Array.from({ length: 36 }, (_, i) => {
                 const angle = (i * 10 * Math.PI) / 180;
                 const major = i % 3 === 0;
