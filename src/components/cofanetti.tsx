@@ -405,6 +405,87 @@ function silverGrams(set: { contents: string[]; freePieces?: FreePiece[] }): num
   return grams;
 }
 
+/** Scheda di un solo pezzo di una raccolta (per esempio la 500 lire del 1959): moneta 3D con le tue foto, valore, dati. */
+function PieceCard({ set, piece, metal, note, onBack, onPhoto }: { set: CoinSet; piece: FreePiece; metal: MetalBook; note: string; onBack: () => void; onPhoto: (side: "fronte" | "retro") => void }) {
+  const known = knownPiece(piece.description);
+  const kind = piece.metal === "oro" || piece.metal === "argento" ? piece.metal : (known?.metal ?? null);
+  const weight = piece.weight ?? known?.weight ?? null;
+  const fineness = piece.fineness ?? known?.fineness ?? null;
+  const floor = metalFloor(piece, metal);
+  const worth = freePieceValue(piece, metal);
+  const qty = Math.max(1, piece.qty);
+  const year = pieceYear(piece.description) ?? (set.year > 0 ? set.year : null);
+  const mintage = pieceMintage(piece.description);
+  const mint = set.grade === "fdc" || set.grade === "fs";
+  const rows = (
+    [
+      year ? ["Anno", String(year)] : null,
+      set.country || known?.country ? ["Paese", set.country || (known?.country as string)] : null,
+      mintage ? ["Tiratura", mintage.toLocaleString("it-IT")] : null,
+      kind ? ["Metallo", kind] : null,
+      weight != null ? ["Peso", `${String(weight).replace(".", ",")} g`] : null,
+      fineness != null ? ["Titolo", `${String(fineness).replace(".", ",")}‰`] : null,
+      weight != null && fineness != null ? ["Metallo fino", `${String(Math.round(weight * fineness) / 1000).replace(".", ",")} g`] : null,
+    ] as ([string, string] | null)[]
+  ).filter(Boolean) as [string, string][];
+  return (
+    <div data-piece-card={piece.id}>
+      <button type="button" className="min-h-11 text-sm text-gold" onClick={onBack}>
+        ← Torna a {set.title}
+      </button>
+      <div className="coin-stage relative -mx-5 mt-1 px-4 pt-6 pb-2">
+        {piece.thumb ? (
+          <Coin3D key={`${piece.thumb.length}-${piece.thumbBack?.length ?? 0}`} front={piece.thumb} back={piece.thumbBack ?? piece.thumb} title={piece.description || set.title} />
+        ) : (
+          <div className="grid min-h-[176px] place-items-center">
+            <span className="grid size-28 place-items-center rounded-full bg-ink/60 px-3 text-center text-xs text-muted ring-1 ring-line">Nessuna foto</span>
+          </div>
+        )}
+        <p className="mt-1 text-center text-[13px] text-muted">{!piece.thumb ? "Aggiungi la foto del tuo pezzo" : piece.thumbBack ? "Le tue foto, tocca per girarla" : "La tua foto su entrambi i lati: aggiungi quella del retro"}</p>
+        <div className="mt-2 flex flex-wrap justify-center gap-2 pb-2">
+          <button type="button" className="min-h-10 rounded-full px-4 text-sm ring-1 ring-line" onClick={() => onPhoto("fronte")}>
+            {piece.thumb ? "Cambia il fronte" : "Aggiungi il fronte"}
+          </button>
+          <button type="button" className="min-h-10 rounded-full px-4 text-sm text-gold ring-1 ring-gold/60" onClick={() => onPhoto("retro")}>
+            {piece.thumbBack ? "Cambia il retro" : "Aggiungi il retro"}
+          </button>
+        </div>
+        {note ? <p className="pb-2 text-center text-sm text-cream" role="status">{note}</p> : null}
+      </div>
+      <h3 className="mt-3 font-display text-2xl leading-tight">{piece.description || set.title}</h3>
+      <p className="mt-1 text-[13px] text-muted tabular-nums">{qty === 1 ? "Ne hai 1" : `Ne hai ${qty}`} · {mint ? "fior di conio" : "circolato"}</p>
+      <div className="worth-slab mt-3 rounded-[18px] p-3.5">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-[13px] text-muted">{qty === 1 ? "Vale" : `Valgono, tutti e ${qty}`}</p>
+          <p className="font-display text-3xl tabular-nums text-gold">{worth == null ? "—" : formatEUR(worth)}</p>
+        </div>
+        <ul className="mt-2 space-y-1 text-xs text-muted tabular-nums">
+          {piece.value != null && qty > 1 ? <li>{formatEUR(piece.value)} l'uno</li> : null}
+          {piece.valueSource ? <li>{piece.valueSource}{piece.valueDate ? `, ${piece.valueDate.split("-").reverse().join("/")}` : ""}</li> : null}
+          {piece.low != null && piece.mid != null ? <li>Da circolato {formatEUR(piece.low)} · da fior di conio {formatEUR(piece.mid)}</li> : null}
+          {floor != null ? <li>Solo metallo {formatEUR(floor)} l'uno</li> : null}
+          {worth == null ? <li>Manca il prezzo: scrivilo in Modifica, oppure aggiorna i prezzi dalla scheda della raccolta.</li> : null}
+        </ul>
+      </div>
+      {rows.length > 0 ? (
+        <section className="mt-5 border-t border-line pt-4" aria-label="Informazioni del pezzo">
+          <h4 className="font-display text-xl">Informazioni</h4>
+          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+            {rows.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-muted">{label}</dt>
+                <dd className="min-w-0 break-words text-cream">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {known ? <p className="mt-2 text-xs text-muted">Peso e titolo sono quelli del tipo «{known.name}».</p> : null}
+        </section>
+      ) : null}
+      <p className="mt-4 pb-4 text-xs leading-relaxed text-muted">Lo stato (circolato o fior di conio) e i prezzi si cambiano dalla scheda della raccolta; descrizione, quantità e peso da Modifica.</p>
+    </div>
+  );
+}
+
 function seriesOf(set: CoinSet, metal: MetalBook) {
   const silver = silverGrams(set);
   if (silver > 0) {
@@ -886,6 +967,8 @@ export function Cofanetti({
   const [cardRun, setCardRun] = useState<{ id: string; n: number }>({ id: "", n: 0 });
   // Pezzo mostrato in 3D in cima alla scheda, e foto che stai sostituendo (fronte o retro di un pezzo).
   const [hero, setHero] = useState<string | null>(null);
+  // Scheda del singolo pezzo (un anno di una raccolta), aperta dentro la scheda del cofanetto.
+  const [pieceOpen, setPieceOpen] = useState<string | null>(null);
   const [photoNote, setPhotoNote] = useState("");
   const photoInput = useRef<HTMLInputElement>(null);
   const photoTarget = useRef<{ setId: string; pieceId: string; side: "fronte" | "retro" } | null>(null);
@@ -909,7 +992,6 @@ export function Cofanetti({
       if (!current) return;
       const { id: setId, ...rest } = current;
       onUpdate(setId, { ...rest, freePieces: (rest.freePieces ?? []).map((piece) => (piece.id === target.pieceId ? { ...piece, ...(target.side === "fronte" ? { thumb } : { thumbBack: thumb }) } : piece)) });
-      setHero(target.pieceId);
       setPhotoNote(target.side === "fronte" ? "Foto sostituita." : "Foto del retro aggiunta: tocca la moneta per girarla.");
     } catch {
       setPhotoNote("Non sono riuscito a leggere questa foto. Riprova con un'altra.");
@@ -1593,7 +1675,11 @@ export function Cofanetti({
                 </div>
               </button>
               {openId === set.id ? (
-                <BottomSheet title={set.title} onClose={() => { setOpenId(null); setHero(null); setPhotoNote(""); }} tall>
+                <BottomSheet title={set.title} onClose={() => { setOpenId(null); setHero(null); setPieceOpen(null); setPhotoNote(""); }} tall>
+                  {pieces.some((piece) => piece.id === pieceOpen) ? (
+                    <PieceCard set={set} piece={pieces.find((piece) => piece.id === pieceOpen) as FreePiece} metal={metal} note={photoNote} onBack={() => { setPieceOpen(null); setPhotoNote(""); }} onPhoto={(side) => askPhoto(set.id, pieceOpen as string, side)} />
+                  ) : null}
+                  <div hidden={pieces.some((piece) => piece.id === pieceOpen)}>
                   {(() => {
                     const faces = [
                       ...set.contents.map((raw) => ({ key: raw, src: `/coins/${contentId(raw).id}.webp` })),
@@ -1734,7 +1820,7 @@ export function Cofanetti({
                         <span className="flex items-center justify-between gap-3">
                           <span className="flex min-w-0 items-center gap-2">
                             {piece.thumb ? (
-                              <button type="button" className="shrink-0 rounded-full" aria-label={`Mostra in 3D: ${piece.description || set.title}`} onClick={() => setHero(piece.id)}>
+                              <button type="button" className="shrink-0 rounded-full" aria-label={`Apri la scheda: ${piece.description || set.title}`} onClick={() => setPieceOpen(piece.id)}>
                                 <img src={piece.thumb} alt="" className="size-9 rounded-full object-cover ring-1 ring-line" />
                               </button>
                             ) : (
@@ -1742,7 +1828,9 @@ export function Cofanetti({
                                 Foto
                               </button>
                             )}
-                            <span className="min-w-0 truncate">{piece.description || set.title || "Pezzo senza descrizione"}</span>
+                            <button type="button" className="min-h-9 min-w-0 truncate text-left underline decoration-line underline-offset-4" data-piece-open={piece.id} onClick={() => setPieceOpen(piece.id)}>
+                              {piece.description || set.title || "Pezzo senza descrizione"}
+                            </button>
                           </span>
                           <span className="shrink-0 tabular-nums text-muted">
                             {worth == null ? "non calcolabile" : formatEUR(worth)}
@@ -1904,6 +1992,7 @@ export function Cofanetti({
                   Elimina
                 </button>
               </div>
+                  </div>
                 </BottomSheet>
               ) : null}
             </li>
