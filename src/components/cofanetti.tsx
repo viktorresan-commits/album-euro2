@@ -44,7 +44,8 @@ import { dbRows } from "@/lib/price-db";
 import { commonIssueContents, pickTwoEuro, shopSearchWords, type SetGuess } from "@/lib/set-match";
 import { BottomSheet } from "@/components/album-chrome";
 import { identifyPhoto, type SeenPiece } from "@/lib/piece-vision";
-import { cropCoins } from "@/lib/recognize";
+import { cropCoins, pieceThumb } from "@/lib/recognize";
+import { Coin3D } from "@/components/coin-3d";
 
 const COUNTRY_NAMES = [
   ...new Set([
@@ -883,6 +884,37 @@ export function Cofanetti({
   const [formRun, setFormRun] = useState(0);
   const [cardSeen, setCardSeen] = useState<(Seen & { id: string }) | null>(null);
   const [cardRun, setCardRun] = useState<{ id: string; n: number }>({ id: "", n: 0 });
+  // Pezzo mostrato in 3D in cima alla scheda, e foto che stai sostituendo (fronte o retro di un pezzo).
+  const [hero, setHero] = useState<string | null>(null);
+  const [photoNote, setPhotoNote] = useState("");
+  const photoInput = useRef<HTMLInputElement>(null);
+  const photoTarget = useRef<{ setId: string; pieceId: string; side: "fronte" | "retro" } | null>(null);
+  function askPhoto(setId: string, pieceId: string, side: "fronte" | "retro") {
+    photoTarget.current = { setId, pieceId, side };
+    setPhotoNote("");
+    photoInput.current?.click();
+  }
+  async function onPhotoFile(file: File | undefined) {
+    const target = photoTarget.current;
+    if (!file || !target) return;
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("lettura"));
+        reader.readAsDataURL(file);
+      });
+      const thumb = await pieceThumb(dataUrl);
+      const current = (useCollection.getState().sets ?? []).find((row) => row.id === target.setId);
+      if (!current) return;
+      const { id: setId, ...rest } = current;
+      onUpdate(setId, { ...rest, freePieces: (rest.freePieces ?? []).map((piece) => (piece.id === target.pieceId ? { ...piece, ...(target.side === "fronte" ? { thumb } : { thumbBack: thumb }) } : piece)) });
+      setHero(target.pieceId);
+      setPhotoNote(target.side === "fronte" ? "Foto sostituita." : "Foto del retro aggiunta: tocca la moneta per girarla.");
+    } catch {
+      setPhotoNote("Non sono riuscito a leggere questa foto. Riprova con un'altra.");
+    }
+  }
   const byId = useMemo(() => Object.fromEntries(entries.map((coin) => [coin.id, coin])), [entries]);
   const countries =
     draft.country && !COUNTRY_NAMES.includes(draft.country)
@@ -1561,7 +1593,7 @@ export function Cofanetti({
                 </div>
               </button>
               {openId === set.id ? (
-                <BottomSheet title={set.title} onClose={() => setOpenId(null)} tall>
+                <BottomSheet title={set.title} onClose={() => { setOpenId(null); setHero(null); setPhotoNote(""); }} tall>
                   {(() => {
                     const faces = [
                       ...set.contents.map((raw) => ({ key: raw, src: `/coins/${contentId(raw).id}.webp` })),
@@ -1570,7 +1602,30 @@ export function Cofanetti({
                     const count = set.contents.length + pieces.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0);
                     return (
                       <>
-                        <div className="coin-stage relative -mx-5 -mt-3 flex min-h-[176px] items-center justify-center px-5 pt-5 pb-9">
+                        <input ref={photoInput} type="file" accept="image/*" hidden data-piece-photo="1" onChange={(event) => { void onPhotoFile(event.target.files?.[0]); event.target.value = ""; }} />
+                        {(() => {
+                          const withPhoto = pieces.filter((piece) => piece.thumb);
+                          const shown = pieces.find((piece) => piece.id === hero && piece.thumb) ?? (set.contents.length === 0 && withPhoto.length === 1 ? withPhoto[0] : null);
+                          if (!shown?.thumb) return null;
+                          return (
+                            <div className="coin-stage relative -mx-5 -mt-3 px-4 pt-7 pb-2" data-piece-3d={shown.id}>
+                              <Coin3D key={`${shown.thumb.length}-${shown.thumbBack?.length ?? 0}`} front={shown.thumb} back={shown.thumbBack ?? shown.thumb} title={shown.description || set.title} />
+                              <p className="mt-1 text-center text-[13px] text-muted">
+                                {shown.thumbBack ? "Le tue foto, tocca per girarla" : "La tua foto su entrambi i lati: aggiungi quella del retro qui sotto"}
+                              </p>
+                              <div className="mt-2 flex flex-wrap justify-center gap-2 pb-2">
+                                <button type="button" className="min-h-10 rounded-full px-4 text-sm ring-1 ring-line" onClick={() => askPhoto(set.id, shown.id, "fronte")}>
+                                  Cambia foto
+                                </button>
+                                <button type="button" className="min-h-10 rounded-full px-4 text-sm text-gold ring-1 ring-gold/60" onClick={() => askPhoto(set.id, shown.id, "retro")}>
+                                  {shown.thumbBack ? "Cambia il retro" : "Aggiungi il retro"}
+                                </button>
+                              </div>
+                              {photoNote ? <p className="pb-2 text-center text-sm text-cream" role="status">{photoNote}</p> : null}
+                            </div>
+                          );
+                        })()}
+                        <div className={"coin-stage relative -mx-5 -mt-3 min-h-[176px] items-center justify-center px-5 pt-5 pb-9 " + (pieces.some((piece) => piece.id === hero && piece.thumb) || (set.contents.length === 0 && pieces.filter((piece) => piece.thumb).length === 1) ? "hidden" : "flex")}>
                           {faces.length > 0 ? (
                             faces.map((face, index) => (
                               <img key={face.key} src={face.src} alt="" className={"coin-hero rounded-full bg-cream object-cover " + (faces.length === 1 ? "size-36" : "size-28") + (index > 0 ? " -ml-9" : "")} style={{ zIndex: 3 - index }} />
@@ -1628,7 +1683,7 @@ export function Cofanetti({
                           })}
                         </div>
                         <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                          {pieces.length > 0 && set.contents.length === 0 && pieces.every((piece) => !searchable(piece.description)) ? "Medaglia o lingotto: vale il suo metallo al prezzo di oggi, uguale in entrambi i casi. Non esistono annunci da confrontare." : bullionOnly(set) ? "Moneta da investimento: vale la quotazione dell'oro di oggi, uguale da circolata e da fior di conio." : set.grade === "fdc" || set.grade === "fs" ? "Fior di conio: conta il prezzo pieno degli annunci." : "Circolato: conta l'annuncio più basso, mai sotto il valore del metallo; le 2 euro contano 2 €."}
+                          {pieces.length > 0 && set.contents.length === 0 && pieces.every((piece) => !searchable(piece.description)) ? (pieces.some((piece) => piece.metal === "oro" || piece.metal === "argento") ? "Medaglia o lingotto: vale il suo metallo al prezzo di oggi, uguale in entrambi i casi. Non esistono annunci da confrontare." : "Medaglia senza metallo prezioso: non ha un prezzo di listino. Conta il valore che scrivi tu in Modifica.") : bullionOnly(set) ? "Moneta da investimento: vale la quotazione dell'oro di oggi, uguale da circolata e da fior di conio." : set.grade === "fdc" || set.grade === "fs" ? "Fior di conio: conta il prezzo pieno degli annunci." : "Circolato: conta l'annuncio più basso, mai sotto il valore del metallo; le 2 euro contano 2 €."}
                         </p>
                       </>
                     );
@@ -1678,7 +1733,15 @@ export function Cofanetti({
                       <li key={piece.id} className="mt-1">
                         <span className="flex items-center justify-between gap-3">
                           <span className="flex min-w-0 items-center gap-2">
-                            {piece.thumb ? <img src={piece.thumb} alt="" className="size-9 shrink-0 rounded-full object-cover ring-1 ring-line" /> : null}
+                            {piece.thumb ? (
+                              <button type="button" className="shrink-0 rounded-full" aria-label={`Mostra in 3D: ${piece.description || set.title}`} onClick={() => setHero(piece.id)}>
+                                <img src={piece.thumb} alt="" className="size-9 rounded-full object-cover ring-1 ring-line" />
+                              </button>
+                            ) : (
+                              <button type="button" className="grid size-9 shrink-0 place-items-center rounded-full text-[11px] text-gold ring-1 ring-gold/50" aria-label={`Aggiungi una foto: ${piece.description || set.title}`} onClick={() => askPhoto(set.id, piece.id, "fronte")}>
+                                Foto
+                              </button>
+                            )}
                             <span className="min-w-0 truncate">{piece.description || set.title || "Pezzo senza descrizione"}</span>
                           </span>
                           <span className="shrink-0 tabular-nums text-muted">
@@ -1741,7 +1804,7 @@ export function Cofanetti({
                     // Metallo, peso e titolo del tipo, dove mancano; poi il peso letto dalla scheda, se c'è un pezzo solo.
                     const type = info ? knownMedal(rest.title, list.map((row) => row.description)) : null;
                     // Medaglia di un modello noto: metallo, peso e millesimi del modello, solo dove non hai scritto i tuoi.
-                    const filled = type && info?.url === type.url ? { ...piece, metal: piece.metal === "altro" ? type.metal : piece.metal, weight: piece.weight ?? type.weight, fineness: piece.fineness ?? type.fineness } : fillHint(fillKnown(piece), rest.title);
+                    const filled = type && type.metal && info?.url === type.url ? { ...piece, metal: piece.metal === "altro" ? type.metal : piece.metal, weight: piece.weight ?? type.weight, fineness: piece.fineness ?? type.fineness } : fillHint(fillKnown(piece), rest.title);
                     return index === 0 && list.length === 1 && filled.weight == null && fill != null ? { ...filled, weight: fill } : filled;
                   });
                   // Il paese: quello del tipo (la sterlina è del Regno Unito), se non l'hai già scritto.

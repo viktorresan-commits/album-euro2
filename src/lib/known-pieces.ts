@@ -97,7 +97,7 @@ export function searchable(description: string): boolean {
   return /\d+(?:[.,]\d+)?\s*(lire|lira|euro|cent\b|centesimi|franc[oh]i?|francs?|dollar[io]?|dollars?|marc[oh]i?|mark|sterlin[ae]|pesos?|coron[ae]|scud[oi]|ducat[oi]|fiorin[oi]|gulden|pesetas?|scellin[oi]|rubl[oi]|soldi|baiocc|talle?r|\$|£)/i.test(description);
 }
 
-export type KnownMedal = { name: string; metal: "oro"; weight: number; fineness: number; rows: [string, string][]; text: string; url: string; source: string };
+export type KnownMedal = { name: string; metal: "oro" | null; weight: number | null; fineness: number | null; rows: [string, string][]; text: string; url: string; source: string };
 
 /**
  * Medaglie-ciondolo d'oro del Giubileo del 2000 (retro con il logo smaltato «Iubilaeum A.D. 2000»): dati del modello
@@ -120,9 +120,26 @@ const JUBILEE_2000: KnownMedal = {
   source: "Cicala gioielli",
 };
 
+/** Il soggetto è quello di una medaglia papale del Cinquecento, schedata dai Beni culturali della Lombardia (letta il 22/12/2026). */
+const VILLA_GIULIA: KnownMedal = {
+  name: "Medaglia con Villa Giulia",
+  metal: null,
+  weight: null,
+  fineness: null,
+  rows: [
+    ["Tipo", "medaglia commemorativa in bronzo"],
+    ["Soggetto", "Villa Giulia a Roma, con la scritta «Fons Virginis Villae Iuliae»"],
+    ["Modello", "rovescio della medaglia di papa Giulio III, di Gianfederico Bonzagni"],
+  ],
+  text: "La scheda descrive la medaglia antica da cui viene il disegno, non il tuo esemplare moderno. Il bronzo non ha un valore di metallo: vale quanto un collezionista la paga. Nei negozi che riesco a leggere (MA-Shops, Numismatica Varesina) oggi non ci sono annunci, quindi non metto un prezzo: se lo conosci, scrivilo in Modifica.",
+  url: "https://www.lombardiabeniculturali.it/opere-arte/schede/F0100-00121/",
+  source: "Lombardia Beni Culturali",
+};
+
 export function knownMedal(title: string, descriptions: string[]): KnownMedal | null {
   const text = [title, ...descriptions].join(" ");
   if (descriptions.some((item) => searchable(item))) return null;
+  if (/villa\s+giulia|villae\s+i[uv]liae/i.test(text) && /medagli/i.test(text)) return VILLA_GIULIA;
   return /giubileo|iubilaeum|jubil/i.test(text) && /\b2000\b/.test(text) ? JUBILEE_2000 : null;
 }
 

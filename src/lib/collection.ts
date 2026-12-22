@@ -137,6 +137,8 @@ export type FreePiece = {
   mid?: number | null;
   /** Miniatura ritagliata da una tua foto, per i pezzi che il catalogo non ha. */
   thumb?: string;
+  /** Miniatura del retro, da una tua seconda foto: serve alla moneta 3D della scheda. */
+  thumbBack?: string;
 };
 
 export type MetalQuote = { price: number; date: string };
@@ -314,6 +316,7 @@ function normalizePiece(row: FreePiece): FreePiece {
     valueSource: (row.valueSource ?? "").trim(),
     ...(money(row.low) != null && money(row.mid) != null ? { low: money(row.low), mid: money(row.mid) } : {}),
     ...(typeof row.thumb === "string" && row.thumb.startsWith("data:image/") && row.thumb.length < 60000 ? { thumb: row.thumb } : {}),
+    ...(typeof row.thumbBack === "string" && row.thumbBack.startsWith("data:image/") && row.thumbBack.length < 60000 ? { thumbBack: row.thumbBack } : {}),
   };
 }
 
@@ -350,7 +353,7 @@ function normalizeSet(row: CoinSet): CoinSet {
 
 /** La scheda letta online: solo voci di Wikipedia, testi accorciati. */
 function cleanInfo(info: SetInfo | undefined): SetInfo | null {
-  if (!info || typeof info.title !== "string" || !/^https:\/\/((it|en)\.wikipedia\.org|www\.cicala\.it)\//.test(String(info.url))) return null;
+  if (!info || typeof info.title !== "string" || !/^https:\/\/((it|en)\.wikipedia\.org|www\.cicala\.it|www\.lombardiabeniculturali\.it)\//.test(String(info.url))) return null;
   return {
     title: info.title.slice(0, 200),
     url: info.url.slice(0, 400),

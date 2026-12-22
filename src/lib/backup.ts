@@ -105,6 +105,7 @@ const freePieceSchema = z.object({
   low: z.number().nullable().optional(),
   mid: z.number().nullable().optional(),
   thumb: z.string().max(60000).optional(),
+  thumbBack: z.string().max(60000).optional(),
 });
 
 const setSchema = z.object({
@@ -228,6 +229,7 @@ function normalizeSet(raw: z.infer<typeof setSchema>): CoinSet {
       valueSource: piece.valueSource ?? "",
       ...(piece.low != null && piece.mid != null ? { low: piece.low, mid: piece.mid } : {}),
       ...(piece.thumb ? { thumb: piece.thumb } : {}),
+      ...(piece.thumbBack ? { thumbBack: piece.thumbBack } : {}),
     })),
   };
 }

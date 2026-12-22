@@ -553,3 +553,23 @@ export async function matchPhoto(dataUrl: string, coins: readonly LabelCoin[], q
   }
   return { top: pickTop(ranks, 3), circle: true };
 }
+
+/**
+ * Miniatura di un pezzo da una tua foto: il tondo più grande, se c'è; altrimenti il quadrato al centro
+ * (un lingotto non è tondo). Resta abbastanza leggera da salvarla con il cofanetto.
+ */
+export async function pieceThumb(dataUrl: string): Promise<string> {
+  const img = await loadImage(dataUrl);
+  const fullW = img.naturalWidth || img.width;
+  const fullH = img.naturalHeight || img.height;
+  const small = raster(img, fullW, fullH, 320);
+  const scale = small.width / fullW;
+  const found = findCircles(small.data, small.width, small.height, 4);
+  const side = Math.min(small.width, small.height);
+  const circle = found.length > 0 ? [...found].sort((a, b) => b.r - a.r)[0] : { cx: small.width / 2, cy: small.height / 2, r: side / 2 / 1.03 };
+  for (const [edge] of [[300], [240], [168]] as const) {
+    const out = circleThumb(img, fullW, fullH, scale, circle as Circle, edge);
+    if (out.length < 58000) return out;
+  }
+  return circleThumb(img, fullW, fullH, scale, circle as Circle, 128);
+}
