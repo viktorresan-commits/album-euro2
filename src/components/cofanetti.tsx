@@ -3,8 +3,9 @@ import { bullionQuotes, bullionRowFor, hasMarketRow } from "@/lib/bullion-quotes
 import { goldSeries } from "@/data/gold-history";
 import { gramsFrom, infoQuery, lookupInfo } from "@/lib/piece-info";
 import { useMetalAuto } from "@/lib/use-metal-auto";
-import { fillKnown, isUnita, knownPiece, knownMedal, pieceMintage, pieceYear, searchable } from "@/lib/known-pieces";
+import { fillHint, fillKnown, isUnita, knownPiece, knownMedal, pieceMintage, pieceYear, searchable } from "@/lib/known-pieces";
 import { onceToday } from "@/lib/once-today";
+import { SILVER_EUR_GRAM } from "@/data/silver-history";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COINS } from "@/data/coins";
 import { ORDINARY_FACES } from "@/data/ordinarie";
@@ -391,7 +392,30 @@ function goldGrams(set: { contents: string[]; freePieces?: FreePiece[] }): numbe
 }
 
 /** I punti del grafico: per l'oro il valore del metallo anno per anno dal 1999 a oggi, per il resto i prezzi trovati. */
+/** Grammi di argento fino di un cofanetto fatto solo di pezzi d'argento con peso e titolo; zero se c'è altro. */
+function silverGrams(set: { contents: string[]; freePieces?: FreePiece[] }): number {
+  const pieces = set.freePieces ?? [];
+  if (set.contents.length > 0 || pieces.length === 0) return 0;
+  let grams = 0;
+  for (const piece of pieces) {
+    if (searchable(piece.description) || piece.metal !== "argento" || piece.weight == null || piece.fineness == null) return 0;
+    grams += piece.weight * (piece.fineness / 1000) * Math.max(1, piece.qty);
+  }
+  return grams;
+}
+
 function seriesOf(set: CoinSet, metal: MetalBook) {
+  const silver = silverGrams(set);
+  if (silver > 0) {
+    // Medaglie e lingotti d'argento: il valore del solo metallo, un punto per anno dall'anno del pezzo (non prima del 1999).
+    const from = Math.max(1999, set.year > 0 ? set.year : 1999);
+    const nowYear = new Date().getFullYear();
+    const rows = Object.entries(SILVER_EUR_GRAM)
+      .filter(([year]) => Number(year) >= from && Number(year) < nowYear)
+      .map(([year, price]) => ({ date: `${year}-07-01`, price: Math.round(silver * price * 100) / 100, source: "media annua dell'argento" }));
+    if (metal.argento) rows.push({ date: metal.argento.date, price: Math.round(silver * metal.argento.price * 100) / 100, source: "argento di oggi" });
+    return setSeriesPoints({ paid: set.paid, boughtAt: set.boughtAt, history: rows });
+  }
   const grams = goldGrams(set);
   if (grams <= 0) return setSeriesPoints(set);
   const rows = goldSeries(grams, Math.min(set.year > 0 ? set.year : 9999, ...[set.title, ...(set.freePieces ?? []).map((piece) => piece.description)].flatMap((text) => (text.match(/\b(1[5-9]\d{2}|20\d{2})\b/g) ?? []).map(Number))), metal.oro).map((row) => ({ date: row.date, price: row.price, source: row.source }));
@@ -437,7 +461,8 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
       // Un modello noto ha la sua scheda; altrimenti una voce presa per nome in passato si toglie.
       if (medalType && set.info?.url !== medalType.url) {
         onInfo({ title: medalType.name, url: medalType.url, text: medalType.text, rows: medalType.rows, lang: "it", date: new Date().toISOString().slice(0, 10), others: [] }, null);
-      } else if (!medalType && set.info) {
+      } else if (!medalType && (set.info || (set.freePieces ?? []).some((piece) => fillHint(piece, set.title) !== piece))) {
+        // Niente scheda di catalogo: via una voce presa per nome in passato, e dentro quello che il nome dice (metallo, grammi, titolo).
         onInfo(null, null);
       }
       return;
@@ -449,9 +474,39 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
   }, [set.id]);
   const google = `https://www.google.com/search?q=${encodeURIComponent(`${first || set.title} ${set.year > 0 && !/\b(1[5-9]|20)\d{2}\b/.test(first || set.title) ? set.year : ""} moneta`.replace(/\s+/g, " ").trim())}`;
   const info = set.info;
+  // Senza scheda di catalogo, le informazioni sono quelle del pezzo stesso: che cos'è, metallo, peso, titolo, metallo fino.
+  const own = (set.freePieces ?? [])[0];
+  const ownIngot = /lingott/i.test(`${first} ${set.title}`);
+  const ownMissing = Boolean(own) && (own.weight == null || own.fineness == null);
+  const ownRows: [string, string][] =
+    medal && own && own.metal !== "altro"
+      ? ([
+          ["Tipo", ownIngot ? "lingotto da collezione" : "medaglia"],
+          ["Metallo", own.metal],
+          own.weight != null ? ["Peso", `${String(own.weight).replace(".", ",")} g`] : null,
+          own.fineness != null ? ["Titolo", `${String(own.fineness).replace(".", ",")}‰`] : null,
+          own.weight != null && own.fineness != null ? ["Metallo fino", `${String(Math.round(own.weight * own.fineness) / 1000).replace(".", ",")} g`] : null,
+        ].filter(Boolean) as [string, string][])
+      : [];
   return (
     <section className="mt-5 border-t border-line pt-4" aria-label="Informazioni">
       <h3 className="font-display text-xl">Informazioni</h3>
+      {!info && medal && ownRows.length > 0 ? (
+        <>
+          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+            {ownRows.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-muted">{label}</dt>
+                <dd className="min-w-0 break-words text-cream">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            {ownMissing ? "Manca il peso: scrivilo in Modifica, oppure nel nome (per esempio «50 g»), e calcolo il valore da solo. " : ""}
+            Non esiste un catalogo per questo pezzo: vale il suo metallo, al prezzo di oggi. Peso e titolo vengono dal nome o da Modifica; il punzone conferma i millesimi{ownIngot ? " (999 è il titolo consueto dei lingotti)" : ""}.
+          </p>
+        </>
+      ) : null}
       {info ? (
         <>
           <p className="mt-1 text-sm font-medium text-cream">{info.title}</p>
@@ -486,7 +541,7 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
         </>
       ) : (
         <p className="mt-1 text-sm text-muted" role="status">
-          {state === "busy" ? "Cerco la voce su Wikipedia…" : state === "none" ? "Non ho trovato una scheda online per questo pezzo. Con «Cerca su Google» apri la ricerca già scritta." : state === "error" ? "Wikipedia non ha risposto. Riprova tra poco." : medal ? "È una medaglia: non ha una scheda di catalogo. Il valore è quello del metallo: in Modifica scrivi il peso in grammi e i millesimi del punzone (750 = oro 18 carati, 585 = 14, 375 = 9; 925 o 800 per l'argento) e lo calcolo da solo." : "Nessuna scheda ancora."}
+          {state === "busy" ? "Cerco la voce su Wikipedia…" : state === "none" ? "Non ho trovato una scheda online per questo pezzo. Con «Cerca su Google» apri la ricerca già scritta." : state === "error" ? "Wikipedia non ha risposto. Riprova tra poco." : medal ? (ownRows.length > 0 ? "" : "È una medaglia: non ha una scheda di catalogo. Il valore è quello del metallo: in Modifica scrivi il peso in grammi e i millesimi del punzone (750 = oro 18 carati, 585 = 14, 375 = 9; 925 o 800 per l'argento) e lo calcolo da solo.") : "Nessuna scheda ancora."}
         </p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
@@ -1573,7 +1628,7 @@ export function Cofanetti({
                           })}
                         </div>
                         <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                          {pieces.length > 0 && set.contents.length === 0 && pieces.every((piece) => !searchable(piece.description)) ? "Medaglia: vale il suo metallo al prezzo di oggi, uguale in entrambi i casi. Non esistono annunci da confrontare." : bullionOnly(set) ? "Moneta da investimento: vale la quotazione dell'oro di oggi, uguale da circolata e da fior di conio." : set.grade === "fdc" || set.grade === "fs" ? "Fior di conio: conta il prezzo pieno degli annunci." : "Circolato: conta l'annuncio più basso, mai sotto il valore del metallo; le 2 euro contano 2 €."}
+                          {pieces.length > 0 && set.contents.length === 0 && pieces.every((piece) => !searchable(piece.description)) ? "Medaglia o lingotto: vale il suo metallo al prezzo di oggi, uguale in entrambi i casi. Non esistono annunci da confrontare." : bullionOnly(set) ? "Moneta da investimento: vale la quotazione dell'oro di oggi, uguale da circolata e da fior di conio." : set.grade === "fdc" || set.grade === "fs" ? "Fior di conio: conta il prezzo pieno degli annunci." : "Circolato: conta l'annuncio più basso, mai sotto il valore del metallo; le 2 euro contano 2 €."}
                         </p>
                       </>
                     );
@@ -1686,7 +1741,7 @@ export function Cofanetti({
                     // Metallo, peso e titolo del tipo, dove mancano; poi il peso letto dalla scheda, se c'è un pezzo solo.
                     const type = info ? knownMedal(rest.title, list.map((row) => row.description)) : null;
                     // Medaglia di un modello noto: metallo, peso e millesimi del modello, solo dove non hai scritto i tuoi.
-                    const filled = type && info?.url === type.url ? { ...piece, metal: piece.metal === "altro" ? type.metal : piece.metal, weight: piece.weight ?? type.weight, fineness: piece.fineness ?? type.fineness } : fillKnown(piece);
+                    const filled = type && info?.url === type.url ? { ...piece, metal: piece.metal === "altro" ? type.metal : piece.metal, weight: piece.weight ?? type.weight, fineness: piece.fineness ?? type.fineness } : fillHint(fillKnown(piece), rest.title);
                     return index === 0 && list.length === 1 && filled.weight == null && fill != null ? { ...filled, weight: fill } : filled;
                   });
                   // Il paese: quello del tipo (la sterlina è del Regno Unito), se non l'hai già scritto.
@@ -1736,7 +1791,7 @@ export function Cofanetti({
                     });
                   }}
                 />
-              ) : bullionOnly(set) ? (
+              ) : bullionOnly(set) || (set.contents.length === 0 && pieces.length > 0 && pieces.every((piece) => !searchable(piece.description)) && !searchable(set.title)) ? (
               <span data-bullion="1" />
               ) : (
               <AutoPrices

@@ -125,3 +125,27 @@ export function knownMedal(title: string, descriptions: string[]): KnownMedal | 
   if (descriptions.some((item) => searchable(item))) return null;
   return /giubileo|iubilaeum|jubil/i.test(text) && /\b2000\b/.test(text) ? JUBILEE_2000 : null;
 }
+
+/**
+ * Quello che il nome stesso dice di un pezzo di metallo: «lingotto argento 50 g», «medaglia oro 750 4,8 gr».
+ * Il titolo è quello scritto, oppure 999 per un lingotto (è il titolo consueto dei lingotti; il punzone lo conferma).
+ */
+export function metalHint(text: string): { metal: "oro" | "argento" | null; weight: number | null; fineness: number | null; ingot: boolean } {
+  const metal = /\b(argento|silver|ag)\b/i.test(text) ? "argento" : /\b(oro|gold|au)\b/i.test(text) ? "oro" : null;
+  const grams = text.match(/(\d+(?:[.,]\d+)?)\s*(?:g|gr|grammi)\b/i);
+  const ounce = /\b(1\s*oz|un'?oncia|1\s*oncia)\b/i.test(text);
+  const fine = text.match(/\b(999|986|958|925|917|900|835|800|750|585|375)\b/);
+  const ingot = /lingott/i.test(text);
+  const weight = grams ? Number(grams[1].replace(",", ".")) : ounce ? 31.1 : null;
+  return { metal, weight: weight != null && weight > 0 && weight < 5000 ? weight : null, fineness: fine ? Number(fine[1]) : ingot && metal ? 999 : null, ingot };
+}
+
+/** Riempie metallo, peso e titolo dal nome del pezzo e del cofanetto, solo dove mancano. */
+export function fillHint<T extends { description: string; metal: MetalKind; weight: number | null; fineness: number | null }>(piece: T, title: string): T {
+  if (searchable(piece.description)) return piece;
+  const hint = metalHint(`${piece.description} ${title}`);
+  const metal = piece.metal === "altro" && hint.metal ? hint.metal : piece.metal;
+  const weight = piece.weight ?? hint.weight;
+  const fineness = piece.fineness ?? hint.fineness;
+  return metal === piece.metal && weight === piece.weight && fineness === piece.fineness ? piece : { ...piece, metal, weight, fineness };
+}

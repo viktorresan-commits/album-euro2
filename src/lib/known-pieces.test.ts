@@ -91,3 +91,17 @@ test("knownMedal: solo le medaglie del Giubileo 2000", () => {
   assert.equal(knownMedal("Medaglie", ["Padre Pio"]), null);
   assert.equal(knownMedal("Giubileo 2000", ["2 euro 2000"]), null);
 });
+
+import { fillHint, metalHint } from "./known-pieces.ts";
+
+test("metalHint e fillHint: dal nome", () => {
+  assert.deepEqual(metalHint("Lingotti Città d'Italia in argento Ancona 50 g"), { metal: "argento", weight: 50, fineness: 999, ingot: true });
+  assert.deepEqual(metalHint("Medaglia oro 750 4,8 gr"), { metal: "oro", weight: 4.8, fineness: 750, ingot: false });
+  assert.equal(metalHint("Padre Pio").metal, null);
+  const piece = { description: "Lingotti Città d'Italia in argento Ancona", metal: "altro" as const, weight: null, fineness: null };
+  assert.deepEqual(fillHint(piece, "Lingotti Città d'Italia in argento"), { ...piece, metal: "argento", fineness: 999 });
+  const own = { description: "Lingotto argento 50 g", metal: "argento" as const, weight: 48, fineness: 925 };
+  assert.equal(fillHint(own, ""), own);
+  const coin = { description: "500 lire 1958", metal: "altro" as const, weight: null, fineness: null };
+  assert.equal(fillHint(coin, "argento"), coin);
+});
