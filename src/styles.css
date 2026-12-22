@@ -2570,3 +2570,20 @@ body::after { opacity: 0.25 !important; }
 .home-compact .glass-case-stage > :not(.case-art) { position: absolute; left: 50%; bottom: 27%; width: 50% !important; height: auto !important; aspect-ratio: 1; margin: 0 !important; transform: translateX(-50%); filter: drop-shadow(0 4px 5px rgba(1, 6, 18, 0.7)); }
 .glass-case-stage > img.case-art { box-shadow: none !important; background: none !important; }
 .home-compact .glass-case-stage > img:not(.case-art) { box-shadow: none !important; }
+
+/* Versione 84: piedistallo anche nella scheda, anello di luce giallo, moneta che gira anche senza 3D */
+.coin-stage-3d::before {
+  left: 50%; top: -6px; width: 404px; height: 303px; transform: translateX(-50%);
+  background: url("/piedistallo-oro.webp") center / 100% 100% no-repeat !important;
+}
+.coin-stage-3d { perspective: 900px; }
+.coin-flat { transform-style: preserve-3d; transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.coin-flat[data-flipped="1"] { transform: rotateY(180deg); }
+.coin-flat > span { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.coin-flat > .coin-flat-back { transform: rotateY(180deg); }
+/* Pagina Cofanetti: stessa teca a cubo della home */
+.set-well { background: url("/cubo.webp") center / contain no-repeat !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; overflow: visible !important; }
+.set-well::before, .set-well::after { content: none !important; }
+.set-well > img { position: absolute !important; left: 50% !important; right: auto !important; top: auto !important; bottom: 27% !important; width: 50% !important; height: auto !important; aspect-ratio: 1; transform: translateX(-50%); box-shadow: none !important; filter: drop-shadow(0 4px 5px rgba(1, 6, 18, 0.7)); }
+.set-well > img:nth-of-type(n + 2) { display: none; }
+.set-well > span:not(.set-well-more) { position: absolute; left: 50%; bottom: 30%; transform: translateX(-50%); }

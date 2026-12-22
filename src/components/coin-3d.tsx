@@ -179,6 +179,17 @@ export function Coin3D({ front, back, title, onSide }: Props) {
   const [ready, setReady] = useState(false);
   const [side, setSide] = useState<"fronte" | "retro">("fronte");
   const flip = useRef<() => void>(() => {});
+  // Se il 3D non parte (telefono senza WebGL, file non scaricato) la moneta gira lo stesso, in piano.
+  const [flat, setFlat] = useState(false);
+  const flipFlat = () => {
+    setFlat((was) => {
+      const next = !was;
+      const now = next ? "retro" : "fronte";
+      setSide(now);
+      sideCb.current?.(now);
+      return next;
+    });
+  };
   const sideCb = useRef(onSide);
   sideCb.current = onSide;
 
@@ -432,14 +443,23 @@ export function Coin3D({ front, back, title, onSide }: Props) {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           if (ready) flip.current();
+          else flipFlat();
         }
+      }}
+      onClick={() => {
+        if (!ready) flipFlat();
       }}
     >
       <span className="coin-orbit" aria-hidden="true" />
       <span className="coin-beam" aria-hidden="true" />
       {ready ? null : (
-        <span className="coin-hero absolute inset-[32px] grid place-items-center overflow-hidden rounded-full bg-cream">
-          <img src={front} alt="" className="size-full object-cover" />
+        <span className="coin-flat absolute inset-[32px]" data-flipped={flat ? "1" : "0"}>
+          <span className="coin-hero absolute inset-0 grid place-items-center overflow-hidden rounded-full bg-cream">
+            <img src={front} alt="" className="size-full object-cover" />
+          </span>
+          <span className="coin-flat-back absolute inset-0 grid place-items-center overflow-hidden rounded-full bg-cream">
+            <img src={back} alt="" className="size-full object-cover" />
+          </span>
         </span>
       )}
     </div>
