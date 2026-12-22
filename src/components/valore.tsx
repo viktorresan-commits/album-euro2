@@ -245,9 +245,9 @@ export function Valore({
     return sum + h.qty * Math.max(0, gradeUnit(coin, "fdc") - (coin.face ?? 2));
   }, 0);
   const slices = [
-    { label: "Commemorative", value: totals.commemorative.high, color: "#f3d07a" },
+    { label: "Commemorative", value: totals.commemorative.high, color: "#2979ff" },
     { label: "Ordinarie", value: totals.ordinary.high, color: "#7aa2e3" },
-    { label: "Cofanetti", value: totals.sets.value, color: "#e9e2cf" },
+    { label: "Cofanetti", value: totals.sets.value, color: "#f5d076" },
   ];
   const sliceSum = slices.reduce((sum, part) => sum + part.value, 0);
 
@@ -293,9 +293,9 @@ export function Valore({
               <thead>
                 <tr className="text-xs text-muted">
                   <th className="text-left font-normal" scope="col"></th>
-                  <th className="text-right font-normal" scope="col">Circolate</th>
-                  <th className="text-right font-normal" scope="col">Fior di conio</th>
-                  <th className="text-right font-normal" scope="col">Con errore</th>
+                  <th className="pl-2 text-right text-[11px] font-normal" scope="col">Circolate</th>
+                  <th className="pl-2 text-right text-[11px] font-normal" scope="col">Fior di conio</th>
+                  <th className="pl-2 text-right text-[11px] font-normal" scope="col">Con errore</th>
                 </tr>
               </thead>
               <tbody>
@@ -514,9 +514,9 @@ export function Valore({
       <CountryBars rows={countryRows} expanded={allCountries} onToggle={() => setAllCountries((value) => !value)} />
       <CompositionBar
         parts={[
-          { label: "Commemorative", value: totals.commemorative.valued, color: "#f3d07a" },
+          { label: "Commemorative", value: totals.commemorative.valued, color: "#2979ff" },
           { label: "Ordinarie", value: totals.ordinary.valued, color: "#7aa2e3" },
-          { label: "Cofanetti", value: totals.sets.value, color: "#e7d7b1" },
+          { label: "Cofanetti", value: totals.sets.value, color: "#f5d076" },
         ]}
       />
 

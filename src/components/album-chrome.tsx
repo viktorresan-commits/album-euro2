@@ -90,7 +90,7 @@ export function ProgressRing({ share }: { share: number }) {
             cy="18"
             r={r}
             fill="none"
-            stroke="#f3d07a"
+            stroke="#00e5ff"
             strokeWidth="3.5"
             strokeLinecap="round"
             strokeDasharray={`${Math.max(part * len, 2).toFixed(1)} ${len.toFixed(1)}`}
@@ -152,29 +152,29 @@ export function BottomNav({ active, onGo, onPlus }: { active: MainView | null; o
       <button
         key={entry.id}
         type="button"
-        className={"relative flex min-h-[60px] flex-col items-center justify-center gap-1 text-xs leading-none " + (on ? "font-semibold text-gold" : "text-muted")}
+        className={"relative flex min-h-[68px] flex-col items-center justify-center gap-1 text-[11px] leading-none font-semibold tracking-wide " + (on ? "nav-on text-cyan" : "text-[#8ea4c8]")}
         aria-current={on ? "page" : undefined}
         onClick={() => onGo(entry.id)}
       >
         {on ? <motion.span layoutId="nav-glow" className="nav-glow absolute inset-x-1.5 inset-y-1.5 rounded-[18px]" transition={{ type: "spring", stiffness: 420, damping: 34 }} aria-hidden="true" /> : null}
-        <Icon className="relative size-[22px]" strokeWidth={1.75} aria-hidden="true" />
+        <Icon className="relative size-5" strokeWidth={2} aria-hidden="true" />
         <span className="relative">{entry.label}</span>
       </button>
     );
   };
   return (
-    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(10px,env(safe-area-inset-bottom))]" aria-label="Sezioni">
-      <div className="app-nav pointer-events-auto mx-auto grid max-w-md grid-cols-5 items-center rounded-[26px] px-1">
+    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(16px,env(safe-area-inset-bottom))]" aria-label="Sezioni">
+      <div className="app-nav pointer-events-auto mx-auto grid h-[68px] max-w-md grid-cols-5 items-center rounded-[28px] px-2">
         {item(NAV[0])}
         {item(NAV[1])}
         <span className="grid place-items-center">
           <button
             type="button"
-            className="plus-coin -mt-6 grid size-[58px] place-items-center rounded-full text-ink"
+            className="plus-coin -mt-9 grid size-14 place-items-center rounded-full"
             aria-label="Aggiungi"
             onClick={onPlus}
           >
-            <Plus className="size-6" strokeWidth={2.2} aria-hidden="true" />
+            <Plus className="size-[26px]" strokeWidth={2.5} aria-hidden="true" />
           </button>
         </span>
         {item(NAV[2])}

@@ -92,8 +92,8 @@ export function HomeHero({
             <svg viewBox="0 0 124 124" className="size-full -rotate-90" aria-hidden="true">
               <defs>
                 <linearGradient id="home-ring" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="#fff3c4" />
-                  <stop offset="1" stopColor="#d4a43a" />
+                  <stop offset="0" stopColor="#00e5ff" />
+                  <stop offset="1" stopColor="#2979ff" />
                 </linearGradient>
               </defs>
               <circle cx="62" cy="62" r="52" fill="none" stroke="rgba(169,184,218,0.16)" strokeWidth="10" />
@@ -101,7 +101,7 @@ export function HomeHero({
             </svg>
             <div className="absolute inset-0 grid place-items-center text-center">
               <div>
-                <div className="font-display text-[30px] leading-none text-gold tabular-nums">{pct}%</div>
+                <div className="font-display text-[30px] leading-none text-cyan tabular-nums">{pct}%</div>
                 <div className="mt-1 text-[11px] tracking-[0.14em] text-muted uppercase">completo</div>
               </div>
             </div>
@@ -141,12 +141,12 @@ export function HomeHero({
       ) : null}
 
       {data.goals.length > 0 ? (
-        <div className="mt-3 grid gap-2">
-          <h3 className="text-[11px] tracking-[0.16em] text-gold uppercase">Prossimi traguardi</h3>
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2">
+          <h3 className="text-[11px] tracking-[0.16em] text-cyan uppercase">Prossimi traguardi</h3>
           {data.goals.map((goal) => {
             const left = goal.all - goal.owned;
             return (
-              <button key={goal.kind} type="button" className="flex min-h-14 items-center gap-3 rounded-2xl bg-raised px-3 py-2 text-left ring-1 ring-line" onClick={() => (goal.kind === "anno" ? onYear(goal.value) : onCountry(goal.value))}>
+              <button key={goal.kind} type="button" className="flex min-h-14 w-full min-w-0 items-center gap-3 rounded-2xl bg-raised px-3 py-2 text-left ring-1 ring-line" onClick={() => (goal.kind === "anno" ? onYear(goal.value) : onCountry(goal.value))}>
                 {goal.code ? <Flag code={goal.code} className="h-5 w-7 shrink-0 rounded-[3px]" /> : <span className="font-display w-7 shrink-0 text-center text-sm text-gold tabular-nums">{goal.label.slice(2)}</span>}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] text-cream">
@@ -168,7 +168,7 @@ export function HomeHero({
 
       {data.recent.length > 0 ? (
         <div className="mt-3">
-          <h3 className="text-[11px] tracking-[0.16em] text-gold uppercase">Ultime aggiunte</h3>
+          <h3 className="text-[11px] tracking-[0.16em] text-cyan uppercase">Ultime aggiunte</h3>
           <ul className="home-strip -mx-4 mt-1 flex gap-3 overflow-x-auto px-4 pt-2.5 pb-2">
             {data.recent.map((coin) => (
               <li key={coin.id} className="w-[72px] shrink-0">

@@ -16,7 +16,7 @@ export const Route = createRootRoute({
         content:
           "Album delle monete da 2 euro commemorative: catalogo per anno, stato di conservazione, doppioni e scambi.",
       },
-      { name: "theme-color", content: "#021033" },
+      { name: "theme-color", content: "#050b16" },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
@@ -25,7 +25,7 @@ export const Route = createRootRoute({
       { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,520;9..144,640&family=Outfit:wght@400;500;600&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap",
       },
     ],
   }),

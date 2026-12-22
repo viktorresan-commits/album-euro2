@@ -34,9 +34,9 @@ export function Spark({ values, dates }: { values: number[]; dates?: string[] })
     <div className="mt-2">
       <svg viewBox={`0 0 ${width} ${height}`} className="h-16 w-full" role="img" aria-label={`Da ${formatEUR(values[0])} a ${formatEUR(values[values.length - 1])}`}>
         <polygon points={area} fill="rgba(243,208,122,0.16)" />
-        <polyline fill="none" stroke="#f3d07a" strokeWidth="2" points={line} />
+        <polyline fill="none" stroke="#00e5ff" strokeWidth="2" points={line} />
         {values.map((value, index) => (
-          <circle key={index} cx={x(index)} cy={y(value)} r={index === 0 || index === values.length - 1 ? 3 : 1.6} fill="#f3d07a" />
+          <circle key={index} cx={x(index)} cy={y(value)} r={index === 0 || index === values.length - 1 ? 3 : 1.6} fill="#00e5ff" />
         ))}
       </svg>
       <p className="mt-1 flex justify-between text-[11px] text-cream tabular-nums">
@@ -124,13 +124,13 @@ export function HistoryChart({ points, yearly = false, estimateLabel = "Stima, s
         {area ? <polygon points={area} fill="rgba(243,208,122,0.18)" /> : null}
         {showEstimate && !single ? <polyline points={line(estimated)} fill="none" stroke="#8fa0c4" strokeWidth="1.4" strokeDasharray="2 3" /> : null}
         {!single ? <polyline points={line(nominal)} fill="none" stroke="#7aa2e3" strokeWidth="1.6" strokeDasharray="5 4" /> : null}
-        {!single ? <polyline points={line(valued)} fill="none" stroke="#f3d07a" strokeWidth="2.5" /> : null}
+        {!single ? <polyline points={line(valued)} fill="none" stroke="#00e5ff" strokeWidth="2.5" /> : null}
         {valued.map((value, i) =>
           yearly && points.length > 14 && i !== index && i !== points.length - 1 ? null : (
-            <circle key={points[i].date + i} cx={x(i)} cy={y(value)} r={i === index ? 5 : 3} fill="#f3d07a" />
+            <circle key={points[i].date + i} cx={x(i)} cy={y(value)} r={i === index ? 5 : 3} fill="#00e5ff" />
           ),
         )}
-        {index != null ? <line x1={x(index)} x2={x(index)} y1={top} y2={height - bottom} stroke="#f3d07a" strokeWidth="1" /> : null}
+        {index != null ? <line x1={x(index)} x2={x(index)} y1={top} y2={height - bottom} stroke="#00e5ff" strokeWidth="1" /> : null}
         {labelAt.map((i) => (
           <text key={points[i].date + i} x={x(i)} y={height - 8} textAnchor={!single && i === points.length - 1 ? "end" : "middle"} fill="#F2EDE3" fontSize="10">
             {shortDate(points[i].date)}
@@ -183,7 +183,7 @@ export function YearBars({
           return (
             <g key={row.year} onClick={() => onYear(row.year)} className="cursor-pointer">
               <rect x={index * 16 + 2} y={8} width="12" height="100" rx="2" fill="#16244a" />
-              <rect x={index * 16 + 2} y={108 - h} width="12" height={h} rx="2" fill="#f3d07a" />
+              <rect x={index * 16 + 2} y={108 - h} width="12" height={h} rx="2" fill="#00e5ff" />
             </g>
           );
         })}

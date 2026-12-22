@@ -9,7 +9,7 @@ type Coin = { id: string; year: number; face?: number; medal?: boolean };
 
 const chipOn = "bg-gold font-medium text-ink";
 const chipOff = "text-cream ring-1 ring-line";
-const GOLD = "#f3d07a";
+const GOLD = "#00e5ff";
 const ESTIMATE = "#a9b8da";
 const FORECAST = "#8fb8ff";
 const HORIZONS = [3, 5, 10] as const;

@@ -152,7 +152,7 @@ function paint(raw: string, fractions: Record<string, number>, selected: string 
     el.setAttribute("stroke-width", "2");
     el.setAttribute("style", "cursor:pointer");
     if (id === selected) {
-      el.setAttribute("stroke", "#f3d07a");
+      el.setAttribute("stroke", "#00e5ff");
       el.setAttribute("stroke-width", el.tagName.toLowerCase() === "circle" ? "8" : "6");
       el.setAttribute("stroke-linejoin", "round");
     }
@@ -168,7 +168,7 @@ function paint(raw: string, fractions: Record<string, number>, selected: string 
       line.setAttribute("y1", box.y.toFixed(1));
       line.setAttribute("x2", x.toFixed(1));
       line.setAttribute("y2", y.toFixed(1));
-      line.setAttribute("stroke", "#f3d07a");
+      line.setAttribute("stroke", "#00e5ff");
       line.setAttribute("stroke-width", "2");
       line.setAttribute("pointer-events", "none");
       svg.appendChild(line);
@@ -179,7 +179,7 @@ function paint(raw: string, fractions: Record<string, number>, selected: string 
     text.setAttribute("text-anchor", "middle");
     text.setAttribute("dominant-baseline", "middle");
     text.setAttribute("fill", id === selected ? "#060d20" : "#F2EDE3");
-    text.setAttribute("stroke", id === selected ? "#f3d07a" : "#060d20");
+    text.setAttribute("stroke", id === selected ? "#00e5ff" : "#060d20");
     text.setAttribute("stroke-width", "4");
     text.setAttribute("paint-order", "stroke");
     text.setAttribute("font-size", "28");
@@ -193,7 +193,7 @@ function paint(raw: string, fractions: Record<string, number>, selected: string 
       const sub = text.cloneNode(false) as SVGTextElement;
       sub.setAttribute("y", (y + 27).toFixed(1));
       sub.setAttribute("font-size", "21");
-      sub.setAttribute("fill", id === selected ? "#060d20" : "#f3d07a");
+      sub.setAttribute("fill", id === selected ? "#060d20" : "#00e5ff");
       sub.textContent = note;
       svg.appendChild(sub);
     }
@@ -424,7 +424,7 @@ export function MappaEuro({
               {MICRO.map((iso) => {
                 const point = anchors[iso];
                 if (!point) return null;
-                return <line key={iso} x1={point.x} y1={point.y} x2={point.x + 40} y2={point.y - 16} stroke="#f3d07a" strokeWidth="2" />;
+                return <line key={iso} x1={point.x} y1={point.y} x2={point.x + 40} y2={point.y - 16} stroke="#00e5ff" strokeWidth="2" />;
               })}
             </svg>
             {MICRO.map((iso) => {
