@@ -988,7 +988,6 @@ function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setB
 	}, [shown, grouped, openAll, openGroups, firstOwned, sort]);
 	const visible = display.slice(0, page);
 	const vetrina = layout === "vetrina";
-	let previous = "";
 	const empty =
 		coins.length > 0 ? null : year === "prima" ? (
 			<div className="mt-8">
@@ -1029,12 +1028,6 @@ function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setB
 								const qty = h.qty;
 								const owned = qty > 0;
 								const items = [];
-								const key = keyOf(coin);
-								if (false && grouped && key !== previous) {
-									previous = key;
-									const stat = stats.get(key);
-									items.push(<GroupHead key={`gruppo-${key}`} label={key} code={sort === "paese" ? stat?.code : ""} owned={stat?.owned ?? 0} all={stat?.all ?? 0} wide={vetrina} />);
-								}
 								if (!vetrina) {
 									const quote = quotedUnit(coin, h, h.grade);
 									const shownKind = quote.kind === "vista" ? "vista da te" : quote.kind === "mercato" ? "media di mercato" : h.valueOverride != null && owned ? "tuo prezzo" : coin.ordinary || coin.custom ? "facciale" : "stima";
