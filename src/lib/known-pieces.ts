@@ -57,3 +57,27 @@ export function fillKnown<T extends { description: string; metal: MetalKind; wei
   if (piece.weight != null && piece.fineness != null) return piece;
   return { ...piece, metal: known.metal, weight: piece.weight ?? known.weight, fineness: piece.fineness ?? known.fineness };
 }
+
+/** Tirature delle 500 lire d'argento per la circolazione. Fonti: Panorama Numismatico 11/2014 (U. Moruzzi) e uCoin per le Caravelle, concordi; Wikipedia per le due commemorative. */
+const CARAVELLE: Record<number, number> = { 1958: 24_240_000, 1959: 19_360_000, 1960: 24_080_000, 1961: 6_560_000, 1964: 4_880_000, 1965: 3_120_000, 1966: 13_120_000, 1967: 2_480_000 };
+
+/** L'anno scritto nella descrizione di un pezzo, se c'è. */
+export function pieceYear(description: string): number | null {
+  const match = description.match(/\b(1[5-9]\d{2}|20\d{2})\b/);
+  return match ? Number(match[1]) : null;
+}
+
+/** È la 500 lire del Centenario dell'Unità d'Italia (1961), anche scritta «1961 cent». */
+export function isUnita(description: string): boolean {
+  return /500\s+lire/i.test(description) && /unit[aà]|centenario|\bcent\b/i.test(description);
+}
+
+/** Tiratura del pezzo, quando il tipo e l'anno la fissano. Null se non la so. */
+export function pieceMintage(description: string): number | null {
+  if (!/500\s+lire/i.test(description)) return null;
+  if (isUnita(description)) return 27_120_000;
+  if (/dante/i.test(description)) return 5_000_000;
+  const year = pieceYear(description);
+  if (year != null && /caravell/i.test(description)) return CARAVELLE[year] ?? null;
+  return null;
+}

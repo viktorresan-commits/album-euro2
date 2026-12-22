@@ -38,3 +38,16 @@ test("una sterlina salvata senza peso vale comunque il suo oro", () => {
   assert.equal(metalFloor(piece, { argento: null, oro: { price: 100, date: "2026-12-22" } }), 732.26);
   assert.equal(metalFloor({ ...piece, description: "Medaglia" }, { argento: null, oro: { price: 100, date: "2026-12-22" } }), null);
 });
+
+import { isUnita, pieceMintage, pieceYear } from "./known-pieces.ts";
+
+test("tiratura per pezzo: Caravelle per anno, Unità e Dante", () => {
+  assert.equal(pieceMintage('500 Lire "Caravelle" 1958'), 24_240_000);
+  assert.equal(pieceMintage('500 Lire "Caravelle" 1967'), 2_480_000);
+  assert.equal(pieceMintage('500 Lire "Caravelle" 1961 cent'), 27_120_000);
+  assert.equal(pieceMintage("500 lire Dante 1965"), 5_000_000);
+  assert.equal(pieceMintage('500 Lire "Caravelle" 1962'), null);
+  assert.equal(pieceMintage("Sterlina 1958"), null);
+  assert.equal(pieceYear("Sterlina Giorgio V 1911"), 1911);
+  assert.equal(isUnita('500 Lire "Caravelle" 1961'), false);
+});

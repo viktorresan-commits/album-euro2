@@ -1,8 +1,9 @@
+import { findPrices } from "@/lib/set-lookup";
 import { bullionQuotes, bullionRowFor } from "@/lib/bullion-quotes";
 import { goldSeries } from "@/data/gold-history";
 import { gramsFrom, infoQuery, lookupInfo } from "@/lib/piece-info";
 import { useMetalAuto } from "@/lib/use-metal-auto";
-import { fillKnown, knownPiece } from "@/lib/known-pieces";
+import { fillKnown, isUnita, knownPiece, pieceMintage, pieceYear } from "@/lib/known-pieces";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COINS } from "@/data/coins";
 import { ORDINARY_FACES } from "@/data/ordinarie";
@@ -275,6 +276,67 @@ const SEEN_ERRORS: Record<string, string> = {
   spento: "Il riconoscimento automatico non è attivo su questa copia dell'app. Qui sotto puoi ritagliare le monete dalla foto e scrivere i dati a mano.",
   nessuna: "Nella foto non riconosco monete o medaglie. Prova con una foto più vicina e nitida.",
 };
+
+/** Pezzi diversi nello stesso cofanetto (anni, tirature): cerca il prezzo di ciascuno, uno alla volta. */
+function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece[], total: number, date: string) => void }) {
+  const [state, setState] = useState<{ busy: boolean; text: string }>({ busy: false, text: "" });
+  const stop = useRef(false);
+  useEffect(() => () => void (stop.current = true), []);
+  async function run() {
+    const list = set.freePieces ?? [];
+    stop.current = false;
+    const next = [...list];
+    let found = 0;
+    let kept = 0;
+    let date = new Date().toISOString().slice(0, 10);
+    for (let i = 0; i < list.length; i += 1) {
+      if (stop.current) return;
+      const piece = list[i];
+      // Un prezzo che hai scritto tu a mano resta com'è.
+      if (piece.value != null && !piece.valueSource) {
+        kept += 1;
+        continue;
+      }
+      setState({ busy: true, text: `Cerco il prezzo del pezzo ${i + 1} di ${list.length}: ${piece.description.slice(0, 40)}…` });
+      const year = pieceYear(piece.description) ?? (set.year > 0 ? set.year : null);
+      if (year == null) continue;
+      const base = shopSearchWords({ title: piece.description.replace(/\bcent\b/i, ""), country: set.country, year });
+      const search = isUnita(piece.description) ? `${base.replace(/\s+Caravelle/i, "")} Einheit` : base;
+      try {
+        const result = await findPrices({ data: { kind: "altro", country: set.country, year, title: piece.description, extras: "", id: "", search } });
+        if (result.ok && result.summary.price != null) {
+          found += 1;
+          date = result.asOf;
+          const sites = [...new Set(result.listings.map((row) => row.site))].slice(0, 2).join(", ") || "ricerca online";
+          next[i] = { ...piece, value: result.summary.price, valueDate: result.asOf, valueSource: `${sites}, ${result.summary.used} ${result.summary.used === 1 ? "annuncio" : "annunci"}`.slice(0, 80) };
+        }
+      } catch {
+        // un pezzo che non risponde non ferma gli altri
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    if (stop.current) return;
+    if (found === 0) {
+      setState({ busy: false, text: kept === list.length ? "Tutti i prezzi li hai scritti tu: non li tocco." : "Non ho trovato annunci per questi pezzi. Controlla che ogni descrizione abbia valore e anno, per esempio «500 lire 1958»." });
+      return;
+    }
+    const total = Math.round(next.reduce((sum, piece) => sum + (piece.value ?? 0) * Math.max(1, piece.qty), 0) * 100) / 100;
+    setState({ busy: false, text: `Aggiornati ${found} pezzi su ${list.length}.${kept > 0 ? ` ${kept} con prezzo scritto da te: lasciati.` : ""}` });
+    onDone(next, total, date);
+  }
+  return (
+    <div className="mt-3">
+      <button type="button" disabled={state.busy} className="min-h-11 w-full rounded-full px-4 text-sm font-medium text-gold ring-1 ring-gold/60 disabled:opacity-60" onClick={run}>
+        {state.busy ? "Cerco…" : "Aggiorna il prezzo di ogni pezzo"}
+      </button>
+      {state.text ? (
+        <p className="mt-2 text-sm text-cream" role="status">
+          {state.text}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 let bullionAsked = false;
 
@@ -1430,9 +1492,16 @@ export function Cofanetti({
                             {worth == null ? "non calcolabile" : formatEUR(worth)}
                           </span>
                         </span>
-                        {floor != null || piece.valueSource ? (
+                        {floor != null || piece.valueSource || pieceMintage(piece.description) ? (
                           <span className="block text-xs text-muted">
-                            {[piece.valueSource ? `${piece.valueSource}${piece.valueDate ? `, ${piece.valueDate.split("-").reverse().join("/")}` : ""}` : "", floor != null ? `valore del solo metallo ${formatEUR(floor)}` : ""].filter(Boolean).join(" · ")}
+                            {[
+                              pieceMintage(piece.description) ? `tiratura ${pieceMintage(piece.description)?.toLocaleString("it-IT")}` : "",
+                              piece.qty > 1 && piece.value != null ? `${piece.qty} × ${formatEUR(piece.value)}` : "",
+                              piece.valueSource ? `${piece.valueSource}${piece.valueDate ? `, ${piece.valueDate.split("-").reverse().join("/")}` : ""}` : "",
+                              floor != null ? `solo metallo ${formatEUR(floor)}` : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
                           </span>
                         ) : null}
                       </li>
@@ -1454,7 +1523,11 @@ export function Cofanetti({
                     return index === 0 && list.length === 1 && filled.weight == null && fill != null ? { ...filled, weight: fill } : filled;
                   });
                   // Il paese: quello del tipo (la sterlina è del Regno Unito), se non l'hai già scritto.
-                  onUpdate(setId, { ...rest, country: rest.country || (info ? (known?.country ?? "") : ""), freePieces, info: info ?? undefined });
+                  // La voce può descrivere un'altra versione dello stesso valore (la 500 lire bimetallica invece di quella d'argento):
+                  // se il peso letto non è quello del tipo, valgono i dati del tipo.
+                  const off = info && known && fill != null && Math.abs(fill - known.weight) / known.weight > 0.05;
+                  const fixed = info && off ? { ...info, rows: [["Peso", `${String(known.weight).replace(".", ",")} g`], ["Lega", `${known.metal} ${String(known.fineness).replace(".", ",")}‰`]] as [string, string][] } : info;
+                  onUpdate(setId, { ...rest, country: rest.country || (info ? (known?.country ?? "") : ""), freePieces, info: fixed ?? undefined });
                 }}
               />
               <section className="mt-5 border-t border-line pt-4" aria-label="Prezzi nel tempo">
@@ -1475,7 +1548,22 @@ export function Cofanetti({
                   );
                 })()}
               <PriceChart points={seriesOf(set, metal)} />
-              {bullionOnly(set) ? (
+              {set.contents.length === 0 && pieces.length > 1 && !samePieces(pieces) && !bullionOnly(set) ? (
+                <PiecePrices
+                  set={set}
+                  onDone={(next, total, date) => {
+                    const { id: setId, ...rest } = set;
+                    onUpdate(setId, {
+                      ...rest,
+                      value: null,
+                      valueSource: "",
+                      valueDate: "",
+                      freePieces: next,
+                      history: [...(rest.history ?? []).filter((row) => row.date !== date), { date, price: total, source: "somma dei pezzi" }].sort((x, y) => x.date.localeCompare(y.date)),
+                    });
+                  }}
+                />
+              ) : bullionOnly(set) ? (
               <span data-bullion="1" />
               ) : (
               <AutoPrices
