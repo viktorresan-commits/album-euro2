@@ -14,7 +14,7 @@ type Goal = { kind: "anno" | "paese"; label: string; code?: string; owned: numbe
  * fascio di luce che si allarga fino agli anelli del piedistallo. La moneta sta sopra, al centro.
  */
 function CaseArt() {
-  return <img className="case-art" src="/teca-ciano.webp" alt="" aria-hidden="true" draggable={false} />;
+  return <img className="case-art" src="/cubo.webp" alt="" aria-hidden="true" draggable={false} />;
 }
 
 export function HomeHero({

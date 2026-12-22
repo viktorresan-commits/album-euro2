@@ -1081,7 +1081,7 @@ function Catalog({ head, top, coins, holdings, query, setQuery, year, country, b
 											<span className="block truncate pr-[84px] text-[12px] leading-[22px] text-muted">{coin.country} <span className="tabular-nums">{coin.year}</span></span>
 											<span className="mt-0.5 line-clamp-2 min-h-[2.5em] text-[14px] leading-tight font-semibold text-cream">{coin.title}</span>
 											<span className="coin-spot">
-												<img className="case-art" src="/fascio-ciano.webp" alt="" aria-hidden="true" draggable={false} loading="lazy" />
+												<img className="case-art" src="/piedistallo.webp" alt="" aria-hidden="true" draggable={false} loading="lazy" />
 												<CoinFace id={coin.id} alt="" owned={owned} className={"coin-spot-coin" + (owned ? "" : " coin-ghost")} sizes="92px" mark={coin.custom ? (coin.medal ? "Med" : owned ? formatFace(coin.face).replace(/\s*€/, "") : code) : void 0} />
 											</span>
 											<span className="flex items-center justify-between gap-1">

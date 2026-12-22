@@ -2560,3 +2560,13 @@ body::after { opacity: 0.25 !important; }
 .home-compact .glass-case .line-clamp-3 { font-size: 11.5px; -webkit-line-clamp: 4; min-height: 4.8em; }
 .coin-case .case-chip { font-size: 10.5px; padding: 0 6px; gap: 3px; }
 .coin-case-main > span:first-child { padding-right: 74px; font-size: 11.5px; }
+
+/* Versione 83: piedistallo e teca a cubo creati con Figma, come nel mockup */
+.coin-spot { aspect-ratio: 4 / 3; margin: 0 -10px 2px; overflow: hidden; display: block; }
+.coin-spot > img.case-art { position: absolute; inset: 0; top: 0; width: 100%; height: 100%; object-fit: fill; }
+.coin-spot > .coin-spot-coin { position: absolute; left: 50%; bottom: 25%; width: 41% !important; margin: 0; transform: translateX(-50%); filter: drop-shadow(0 5px 6px rgba(1, 6, 18, 0.75)); }
+.home-compact .glass-case .glass-case-stage { aspect-ratio: 1; margin: 8px 8px 0; display: block; position: relative; overflow: visible; }
+.home-compact .glass-case-stage > img.case-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 0; }
+.home-compact .glass-case-stage > :not(.case-art) { position: absolute; left: 50%; bottom: 27%; width: 50% !important; height: auto !important; aspect-ratio: 1; margin: 0 !important; transform: translateX(-50%); filter: drop-shadow(0 4px 5px rgba(1, 6, 18, 0.7)); }
+.glass-case-stage > img.case-art { box-shadow: none !important; background: none !important; }
+.home-compact .glass-case-stage > img:not(.case-art) { box-shadow: none !important; }
