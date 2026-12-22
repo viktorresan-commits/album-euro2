@@ -2631,3 +2631,24 @@ button.case-chip-add { color: #00e5ff; background: rgba(14, 30, 58, 0.9); box-sh
 .set-card-wide h3 { font-size: 16px; min-height: 0; -webkit-line-clamp: 3; }
 .fix-note { background: rgba(245, 208, 118, 0.1); box-shadow: inset 0 0 0 1px rgba(245, 208, 118, 0.4); }
 .set-summary { border-radius: 14px !important; }
+
+/* Versione 93: Ordinarie a griglia, caselline degli anni, piedistalli */
+.ord-sum > div { padding: 9px 11px; border-radius: 12px; background: rgba(14, 30, 58, 0.6); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.2); min-width: 0; }
+.ord-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ord-tile { min-width: 0; border-radius: 14px; background: rgba(14, 30, 58, 0.6); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.25); overflow: hidden; }
+.ord-open { grid-column: 1 / 3; padding: 11px 12px 12px; }
+.ord-want { border-radius: 12px; background: rgba(14, 30, 58, 0.6); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.25); overflow: hidden; }
+.ord-tile .coin-spot, .ord-want .coin-spot, .ord-year .coin-spot { display: block; margin: 0; }
+.ord-tile .coin-spot > .coin-spot-coin, .ord-want .coin-spot > .coin-spot-coin, .ord-year .coin-spot > .coin-spot-coin { width: 41% !important; height: auto !important; aspect-ratio: 1; }
+.ord-bar { height: 5px; border-radius: 9px; background: #16264f; overflow: hidden; }
+.ord-bar > i { display: block; height: 100%; border-radius: 9px; background: #00e5ff; box-shadow: 0 0 8px rgba(0, 229, 255, 0.8); }
+.ord-years { display: flex; flex-wrap: wrap; gap: 4px; }
+.ord-years > button { width: 31px; min-height: 24px; border-radius: 6px; font-size: 10.5px; font-variant-numeric: tabular-nums; color: #6f85ab; background: #0d1b38; box-shadow: inset 0 0 0 1px rgba(143, 164, 200, 0.18); }
+.ord-years > button[data-on="1"] { color: #00e5ff; font-weight: 700; background: rgba(0, 229, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.5); }
+.ord-years > button[data-rare="1"] { box-shadow: inset 0 0 0 1px rgba(245, 208, 118, 0.75); }
+.ord-years > button[data-rare="1"][data-on="0"] { color: #f5d076; }
+.ord-years > button:not(:disabled) { min-height: 34px; width: 36px; font-size: 12px; }
+.ord-year { border-radius: 12px; background: rgba(8, 20, 44, 0.7); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.2); padding-bottom: 6px; overflow: hidden; }
+.ord-year:not(.ord-year-on) .coin-spot { opacity: 0.6; }
+.ord-year:not(.ord-year-on) .coin-spot > .coin-spot-coin { opacity: 0.4; filter: grayscale(1); }
+.ord-mark { position: absolute; z-index: 2; top: 6px; right: 6px; min-width: 20px; padding: 0 5px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 18px; color: #00e5ff; background: rgba(0, 229, 255, 0.12); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.45); }
