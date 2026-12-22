@@ -3,7 +3,7 @@ import { bullionQuotes, bullionRowFor, hasMarketRow } from "@/lib/bullion-quotes
 import { goldSeries } from "@/data/gold-history";
 import { gramsFrom, infoQuery, lookupInfo } from "@/lib/piece-info";
 import { useMetalAuto } from "@/lib/use-metal-auto";
-import { fillHint, fillKnown, guessLooseKind, isUnita, knownPiece, knownMedal, pieceMintage, pieceYear, searchable } from "@/lib/known-pieces";
+import { fillHint, fillKnown, guessLooseKind, setKindFromTitle, isUnita, knownPiece, knownMedal, pieceMintage, pieceYear, searchable } from "@/lib/known-pieces";
 import { onceToday } from "@/lib/once-today";
 import { SILVER_EUR_GRAM } from "@/data/silver-history";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -519,7 +519,7 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
   // Una scheda già salvata ma presa dalla voce sbagliata (la valuta invece della moneta) si rilegge da sola una volta.
   const stale = Boolean(set.info) && preferred.length > 0 && (set.info?.rows.length ?? 0) === 0 && !preferred.some(([, title]) => title === set.info?.title);
   // Medaglie e pezzi senza valore facciale: una voce cercata per nome sarebbe la biografia o un argomento vicino, non il pezzo.
-  const medal = set.contents.length === 0 && (set.freePieces ?? []).length > 0 && (set.freePieces ?? []).every((piece) => !searchable(piece.description)) && !searchable(set.title);
+  const medal = set.contents.length === 0 && (set.freePieces ?? []).length > 0 && (set.freePieces ?? []).every((piece) => !searchable(piece.description)) && !searchable(set.title) && !wholeSet(set);
   const medalType = medal ? knownMedal(set.title, (set.freePieces ?? []).map((piece) => piece.description)) : null;
   const asked = useRef("");
   async function run(pick?: { title: string; lang: "it" | "en" }) {
@@ -654,6 +654,11 @@ function regrade(piece: FreePiece, mint: boolean): FreePiece {
 /** Per le ricerche online i tipi nuovi (moneta, medaglia, lingotto) valgono come «altro»: pezzi sciolti cercati per nome. */
 function autoKind(kind: SetKind) {
   return kind === "moneta" || kind === "medaglia" || kind === "lingotto" ? "altro" : kind;
+}
+
+/** Confezione di zecca intera (proof, divisionale, coincard…): il prezzo si cerca per la confezione, non pezzo per pezzo. */
+function wholeSet(set: { kind: SetKind; title: string; contents: string[] }): boolean {
+  return set.contents.length === 0 && (["proof", "divisionale", "coincard", "rotolino", "folder"].includes(set.kind) || setKindFromTitle(set.title) != null);
 }
 
 function bullionOnly(set: { contents: string[]; freePieces?: FreePiece[] }): boolean {
@@ -902,6 +907,22 @@ export function Cofanetti({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta sola
   }, []);
+  // Una volta sola: una confezione di zecca finita tra medaglie, monete o «Altro» riprende il tipo che il nome dice.
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("album:migr:confezioni") === "1") return;
+      localStorage.setItem("album:migr:confezioni", "1");
+    } catch {
+      return;
+    }
+    for (const set of useCollection.getState().sets ?? []) {
+      const kind = setKindFromTitle(set.title);
+      if (!kind || set.contents.length > 0 || !(isLooseKind(set.kind) || set.kind === "altro")) continue;
+      const { id, ...rest } = set;
+      onUpdate(id, { ...rest, kind, grade: rest.grade ?? (kind === "proof" ? "fs" : "fdc") });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta sola
+  }, []);
   // Monete d'oro da investimento: una volta al giorno prendono la quotazione di mercato (denaro) al posto del solo metallo.
   useEffect(() => {
     if (bullionAsked) return;
@@ -1093,7 +1114,7 @@ export function Cofanetti({
     // Un cofanetto nuovo fatto solo di pezzi sfusi nasce «circolato», a meno che tu abbia scelto la conservazione.
     const loose = !editId && !gradeChosen.current && draft.contents.length === 0 && (draft.freePieces ?? []).length > 0;
     // Lasciato su «Altro», un cofanetto di pezzi sciolti prende il tipo che il nome dice: moneta, medaglia o lingotto.
-    const guessed = draft.kind === "altro" && draft.contents.length === 0 ? guessLooseKind(title, (draft.freePieces ?? []).map((piece) => piece.description)) : null;
+    const guessed = draft.kind === "altro" && draft.contents.length === 0 ? setKindFromTitle(title) ?? guessLooseKind(title, (draft.freePieces ?? []).map((piece) => piece.description)) : null;
     const next = { ...draft, title, kind: guessed ?? draft.kind, freePieces: (draft.freePieces ?? []).map((piece) => fillHint(piece, title)), grade: loose ? null : draft.grade };
     gradeChosen.current = false;
     if (editId) onUpdate(editId, next);
@@ -1819,7 +1840,7 @@ export function Cofanetti({
                           })}
                         </div>
                         <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                          {pieces.length > 0 && set.contents.length === 0 && pieces.every((piece) => !searchable(piece.description)) ? (pieces.some((piece) => piece.metal === "oro" || piece.metal === "argento") ? "Medaglia o lingotto: vale il suo metallo al prezzo di oggi, uguale in entrambi i casi. Non esistono annunci da confrontare." : "Medaglia senza metallo prezioso: non ha un prezzo di listino. Conta il valore che scrivi tu in Modifica.") : bullionOnly(set) ? "Moneta da investimento: vale la quotazione dell'oro di oggi, uguale da circolata e da fior di conio." : set.grade === "fdc" || set.grade === "fs" ? "Fior di conio: conta il prezzo pieno degli annunci." : "Circolato: conta l'annuncio più basso, mai sotto il valore del metallo; le 2 euro contano 2 €."}
+                          {wholeSet(set) ? "Confezione di zecca: il prezzo si cerca online per la confezione intera e conta se è fior di conio o fondo specchio." : pieces.length > 0 && set.contents.length === 0 && pieces.every((piece) => !searchable(piece.description)) ? (pieces.some((piece) => piece.metal === "oro" || piece.metal === "argento") ? "Medaglia o lingotto: vale il suo metallo al prezzo di oggi, uguale in entrambi i casi. Non esistono annunci da confrontare." : "Medaglia senza metallo prezioso: non ha un prezzo di listino. Conta il valore che scrivi tu in Modifica.") : bullionOnly(set) ? "Moneta da investimento: vale la quotazione dell'oro di oggi, uguale da circolata e da fior di conio." : set.grade === "fdc" || set.grade === "fs" ? "Fior di conio: conta il prezzo pieno degli annunci." : "Circolato: conta l'annuncio più basso, mai sotto il valore del metallo; le 2 euro contano 2 €."}
                         </p>
                       </>
                     );
@@ -1974,7 +1995,7 @@ export function Cofanetti({
               <PriceChart points={seriesOf(set, metal)} />
               {set.contents.length > 1 ? (
                 <p className="mt-3 text-sm leading-relaxed text-cream">Il valore è la somma delle monete dentro. Ognuna ha il suo prezzo: toccala nell'elenco per la scheda e i prezzi di oggi.</p>
-              ) : set.contents.length === 0 && pieces.length > 1 && !samePieces(pieces) && !bullionOnly(set) ? (
+              ) : set.contents.length === 0 && pieces.length > 1 && !samePieces(pieces) && !bullionOnly(set) && !wholeSet(set) ? (
                 <PiecePrices
                   set={set}
                   onDone={(next, total, date) => {
@@ -1992,20 +2013,20 @@ export function Cofanetti({
                     });
                   }}
                 />
-              ) : bullionOnly(set) || (set.contents.length === 0 && pieces.length > 0 && pieces.every((piece) => !searchable(piece.description)) && !searchable(set.title)) ? (
+              ) : !wholeSet(set) && (bullionOnly(set) || (set.contents.length === 0 && pieces.length > 0 && pieces.every((piece) => !searchable(piece.description)) && !searchable(set.title))) ? (
               <span data-bullion="1" />
               ) : (
               <AutoPrices
                 label="Cerca i prezzi online dalla descrizione"
-                subject={{ kind: autoKind(set.kind), country: set.country, year: set.contents.length === 0 ? (pieceYear(pieces[0]?.description ?? "") ?? set.year) : set.year, title: set.title, search: set.contents.length === 0 ? shopSearchWords({ title: set.title, country: set.country, year: set.year, pieces: pieces.map((piece) => piece.description) }) : "" }}
+                subject={{ kind: wholeSet(set) ? (setKindFromTitle(set.title) ?? autoKind(set.kind)) : autoKind(set.kind), country: set.country, year: set.contents.length === 0 && !wholeSet(set) ? (pieceYear(pieces[0]?.description ?? "") ?? set.year) : set.year, title: set.title, search: set.contents.length === 0 && !wholeSet(set) ? shopSearchWords({ title: set.title, country: set.country, year: set.year, pieces: pieces.map((piece) => piece.description) }) : "" }}
                 run={cardRun.id === set.id ? cardRun.n : 0}
                 local={localPrice(set, byId)}
-                autoUse={set.contents.length > 0 ? set.grade === "fdc" || set.grade === "fs" : samePieces(pieces) && (searchable(pieces[0]?.description ?? "") || searchable(set.title))}
+                autoUse={set.contents.length > 0 || wholeSet(set) ? set.grade === "fdc" || set.grade === "fs" : samePieces(pieces) && (searchable(pieces[0]?.description ?? "") || searchable(set.title))}
                 pick={set.grade === "fdc" || set.grade === "fs" ? "median" : "lowest"}
                 onUse={(found) => {
                   const { id: setId, ...rest } = freshSet(set);
                   // Solo pezzi liberi tutti uguali: il prezzo trovato è di un pezzo, quindi va su ogni pezzo e il totale li somma.
-                  if (set.contents.length === 0 && samePieces(pieces)) {
+                  if (set.contents.length === 0 && samePieces(pieces) && !wholeSet(set)) {
                     const now = rest.freePieces ?? [];
                     const whole = Math.round(found.price * now.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0) * 100) / 100;
                     onUpdate(setId, {

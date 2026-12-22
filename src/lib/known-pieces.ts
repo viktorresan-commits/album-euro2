@@ -168,7 +168,18 @@ export function fillHint<T extends { description: string; metal: MetalKind; weig
 }
 
 /** Che cos'è un cofanetto fatto di pezzi sciolti, dal suo nome e da quello dei pezzi: lingotto, medaglia o moneta. Null se non si capisce. */
+/** Il nome dice che è una confezione di zecca (serie proof, divisionale, coincard, rotolino, folder): non è un pezzo sciolto. */
+export function setKindFromTitle(title: string): "proof" | "divisionale" | "coincard" | "rotolino" | "folder" | null {
+  if (/\bproof\b|fondo\s+specchio|\bbe\b\s+set/i.test(title)) return "proof";
+  if (/divisional|\bkms\b|serie\s+(annuale|zecca|completa)|\bbu\s+set\b/i.test(title)) return "divisionale";
+  if (/coin\s?card/i.test(title)) return "coincard";
+  if (/rotolin/i.test(title)) return "rotolino";
+  if (/\bfolder\b/i.test(title)) return "folder";
+  return null;
+}
+
 export function guessLooseKind(title: string, descriptions: string[]): "moneta" | "medaglia" | "lingotto" | null {
+  if (setKindFromTitle(title)) return null;
   const text = [title, ...descriptions].join(" ");
   if (/lingott/i.test(text)) return "lingotto";
   if (/medagli|ciondolo/i.test(text)) return "medaglia";
