@@ -281,6 +281,7 @@ const SEEN_ERRORS: Record<string, string> = {
 /** Pezzi diversi nello stesso cofanetto (anni, tirature): cerca il prezzo di ciascuno, uno alla volta. */
 function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece[], total: number, date: string) => void }) {
   const [state, setState] = useState<{ busy: boolean; text: string }>({ busy: false, text: "" });
+  const mint = set.grade === "fdc" || set.grade === "fs";
   const stop = useRef(false);
   useEffect(() => {
     stop.current = false;
@@ -291,11 +292,12 @@ function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece
   // Parte da solo quando apri la scheda, una volta al giorno per cofanetto.
   useEffect(() => {
     const today = new Date().toISOString().slice(0, 10);
-    if ((set.freePieces ?? []).every((piece) => piece.valueDate === today)) return;
-    if (!onceToday(`pezzi:${set.id}`)) return;
+    const mode = mint ? "mediana" : "più basso";
+    if ((set.freePieces ?? []).every((piece) => piece.valueDate === today && piece.valueSource.includes(mode))) return;
+    if (!onceToday(`pezzi:${set.id}:${mode}`)) return;
     void run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta per apertura
-  }, [set.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta per apertura, e quando cambi lo stato di conservazione
+  }, [set.id, mint]);
   async function run() {
     const list = set.freePieces ?? [];
     stop.current = false;
@@ -312,11 +314,19 @@ function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece
       const search = isUnita(piece.description) ? `${base.replace(/\s+Caravelle/i, "")} Einheit` : base;
       try {
         const result = await findPrices({ data: { kind: "altro", country: set.country, year, title: piece.description, extras: "", id: "", search } });
-        if (result.ok && result.summary.price != null) {
-          found += 1;
-          date = result.asOf;
-          const sites = [...new Set(result.listings.map((row) => row.site))].slice(0, 2).join(", ") || "ricerca online";
-          next[i] = { ...piece, value: result.summary.price, valueDate: result.asOf, valueSource: `${sites}, ${result.summary.used} ${result.summary.used === 1 ? "annuncio" : "annunci"}`.slice(0, 80) };
+        if (result.ok) {
+          // La 1961 normale e quella del Centenario escono nella stessa ricerca: si separano dal titolo dell'annuncio.
+          const unita = /einheit|einigung|unit[aà]|centenar|100\s*jahre|100\s*anni/i;
+          const rows = result.listings.filter((row) => row.price > 0 && (!/500\s+lire/i.test(piece.description) || pieceYear(piece.description) !== 1961 || unita.test(row.title) === isUnita(piece.description)));
+          const prices = rows.map((row) => row.price).sort((a, b) => a - b);
+          if (prices.length > 0) {
+            found += 1;
+            date = result.asOf;
+            // Circolata: l'annuncio più basso di quell'anno. Fior di conio: la mediana degli annunci.
+            const price = mint ? (prices.length % 2 ? prices[(prices.length - 1) / 2] : Math.round(((prices[prices.length / 2 - 1] + prices[prices.length / 2]) / 2) * 100) / 100) : prices[0];
+            const sites = [...new Set(rows.map((row) => row.site))].slice(0, 2).join(", ") || "ricerca online";
+            next[i] = { ...piece, value: price, valueDate: result.asOf, valueSource: `${sites}, ${mint ? `mediana di ${prices.length}` : `più basso di ${prices.length}`}`.slice(0, 80) };
+          }
         }
       } catch {
         // un pezzo che non risponde non ferma gli altri
@@ -685,6 +695,21 @@ export function Cofanetti({
   autoNew?: number;
 }) {
   useMetalAuto();
+  // Una volta sola: i pezzi sfusi e i fogli d'album erano nati «fior di conio» senza che tu l'avessi scelto. Tornano «circolato».
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("album:migr:circolato") === "1") return;
+      localStorage.setItem("album:migr:circolato", "1");
+    } catch {
+      return;
+    }
+    for (const set of useCollection.getState().sets ?? []) {
+      if ((set.kind !== "altro" && set.kind !== "serie" && set.kind !== "rotolino") || set.grade == null) continue;
+      const { id, ...rest } = set;
+      onUpdate(id, { ...rest, grade: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta sola
+  }, []);
   // Monete d'oro da investimento: una volta al giorno prendono la quotazione di mercato (denaro) al posto del solo metallo.
   useEffect(() => {
     if (bullionAsked) return;
@@ -696,12 +721,13 @@ export function Cofanetti({
           const list = set.freePieces ?? [];
           let changed = false;
           const next = list.map((piece) => {
-            if (piece.valueDate === quotes.date && piece.valueSource.startsWith(MARKET_SOURCE)) return piece;
+            if (piece.valueDate === quotes.date && piece.valueSource.startsWith(`${MARKET_SOURCE}, media`)) return piece;
             const inText = `${piece.description} ${set.title}`.match(/\b(1[5-9]\d{2}|20\d{2})\b/);
             const row = bullionRowFor(`${piece.description} ${list.length === 1 ? set.title : ""}`, inText ? Number(inText[1]) : set.year > 0 ? set.year : null, quotes.rows);
             if (!row) return piece;
             changed = true;
-            return { ...piece, value: row.bid, valueDate: quotes.date, valueSource: `${MARKET_SOURCE}, denaro (lettera ${formatEUR(row.ask)})` };
+            // Il valore di mercato è la media tra quanto la pagano (denaro) e quanto la vendono (lettera).
+            return { ...piece, value: Math.round(((row.bid + row.ask) / 2) * 100) / 100, valueDate: quotes.date, valueSource: `${MARKET_SOURCE}, media (pagano ${formatEUR(row.bid)}, vendono ${formatEUR(row.ask)})` };
           });
           if (!changed) continue;
           const { id, ...rest } = set;
@@ -719,6 +745,7 @@ export function Cofanetti({
   const setGrade = useCollection((s) => s.setGrade);
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const gradeChosen = useRef(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState<SetDraft>(empty());
   const [contentQuery, setContentQuery] = useState("");
@@ -835,7 +862,10 @@ export function Cofanetti({
   function save() {
     const title = draft.title.trim() || titleFromContents(draft.contents, byId);
     if (!title) return;
-    const next = { ...draft, title, freePieces: draft.freePieces ?? [] };
+    // Un cofanetto nuovo fatto solo di pezzi sfusi nasce «circolato», a meno che tu abbia scelto la conservazione.
+    const loose = !editId && !gradeChosen.current && draft.contents.length === 0 && (draft.freePieces ?? []).length > 0;
+    const next = { ...draft, title, freePieces: draft.freePieces ?? [], grade: loose ? null : draft.grade };
+    gradeChosen.current = false;
     if (editId) onUpdate(editId, next);
     else onAdd(next);
     setOpen(false);
@@ -946,7 +976,11 @@ export function Cofanetti({
             <select
               id="cf-tipo"
               value={draft.kind}
-              onChange={(event) => setDraft({ ...draft, kind: event.target.value as SetKind })}
+              onChange={(event) => {
+                const kind = event.target.value as SetKind;
+                // Pezzi sfusi e fogli d'album nascono «circolato»: fior di conio lo decidi tu. Le confezioni sigillate nascono fior di conio.
+                setDraft({ ...draft, kind, grade: editId || gradeChosen.current ? draft.grade : kind === "altro" || kind === "serie" || kind === "rotolino" ? null : draft.grade ?? "fdc" });
+              }}
               className={control}
             >
               {SET_KINDS.map((kind) => (
@@ -992,12 +1026,13 @@ export function Cofanetti({
             <select
               id="cf-grado"
               value={draft.grade ?? ""}
-              onChange={(event) =>
+              onChange={(event) => {
+                gradeChosen.current = true;
                 setDraft({
                   ...draft,
                   grade: event.target.value === "fs" ? "fs" : event.target.value === "fdc" ? "fdc" : null,
-                })
-              }
+                });
+              }}
               className={control}
             >
               <option value="fdc">Fior di conio</option>
@@ -1471,6 +1506,36 @@ export function Cofanetti({
                           <p className="text-[13px] text-muted">Vale, nel tuo totale</p>
                           <SetFigures set={{ ...set, freePieces: pieces }} byId={byId} metal={metal} />
                         </div>
+                        <div className="mt-2 flex items-center gap-2" role="group" aria-label="Stato di conservazione">
+                          {(
+                            [
+                              [null, "Circolato"],
+                              ["fdc", "Fior di conio"],
+                            ] as const
+                          ).map(([grade, label]) => {
+                            const on = grade === null ? set.grade !== "fdc" && set.grade !== "fs" : set.grade === "fdc" || set.grade === "fs";
+                            return (
+                              <button
+                                key={label}
+                                type="button"
+                                aria-pressed={on}
+                                className={"min-h-10 flex-1 rounded-full px-3 text-sm " + (on ? "bg-gold font-semibold text-ink" : "text-cream ring-1 ring-line")}
+                                onClick={() => {
+                                  if (on) return;
+                                  const { id: setId, ...rest } = freshSet(set);
+                                  onUpdate(setId, { ...rest, grade });
+                                  // Il prezzo si ricalcola con la nuova regola: più basso da circolato, pieno da fior di conio.
+                                  setCardRun((prev) => ({ id: set.id, n: prev.n + 1 }));
+                                }}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                          {set.grade === "fdc" || set.grade === "fs" ? "Fior di conio: conta il prezzo pieno degli annunci." : "Circolato: conta l'annuncio più basso, mai sotto il valore del metallo; le 2 euro contano 2 €."}
+                        </p>
                       </>
                     );
                   })()}
@@ -1638,8 +1703,8 @@ export function Cofanetti({
                 subject={{ kind: set.kind, country: set.country, year: set.contents.length === 0 ? (pieceYear(pieces[0]?.description ?? "") ?? set.year) : set.year, title: set.title, search: set.contents.length === 0 ? shopSearchWords({ title: set.title, country: set.country, year: set.year, pieces: pieces.map((piece) => piece.description) }) : "" }}
                 run={cardRun.id === set.id ? cardRun.n : 0}
                 local={localPrice(set, byId)}
-                autoUse={set.contents.length > 0 || samePieces(pieces)}
-                pick={goldOnly(set) ? "lowest" : "median"}
+                autoUse={set.contents.length > 0 ? set.grade === "fdc" || set.grade === "fs" : samePieces(pieces)}
+                pick={set.grade === "fdc" || set.grade === "fs" ? "median" : "lowest"}
                 onUse={(found) => {
                   const { id: setId, ...rest } = freshSet(set);
                   // Solo pezzi liberi tutti uguali: il prezzo trovato è di un pezzo, quindi va su ogni pezzo e il totale li somma.

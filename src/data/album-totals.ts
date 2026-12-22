@@ -126,7 +126,10 @@ export function contentValue(
 /** Nel totale entra il tuo valore, altrimenti la somma del contenuto, altrimenti il pagato. */
 export function setContribution(set: CoinSet, ctx?: { byId: Record<string, Entry>; metal: MetalBook; holdings?: Record<string, Holding> }): number | null {
   if (set.qty < 1) return null;
-  if (set.value != null && Number.isFinite(set.value)) return round2(set.value * set.qty);
+  // Un prezzo trovato online è per un cofanetto mai aperto: conta solo se l'hai segnato fior di conio o fondo specchio.
+  // Un prezzo scritto da te (senza fonte) conta sempre.
+  const found = (set.valueSource ?? "") !== "";
+  if (set.value != null && Number.isFinite(set.value) && (!found || set.grade === "fdc" || set.grade === "fs")) return round2(set.value * set.qty);
   const content = ctx ? contentValue(set, ctx.byId, ctx.metal, ctx.holdings) : null;
   if (content != null) return round2(content * set.qty);
   if (set.paid != null && Number.isFinite(set.paid)) return round2(set.paid);

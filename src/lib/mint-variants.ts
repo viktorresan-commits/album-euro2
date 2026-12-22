@@ -171,6 +171,8 @@ export function catalogUnitInSet(
   holding?: Holding | null,
 ): number {
   const hold = holding ?? emptyHold();
+  // Regola dell'album: dentro un cofanetto non segnato fior di conio, la moneta vale il facciale.
+  if (!isMint(grade) && !coin.custom && !coin.medal && (holding?.valueOverride == null)) return coin.face ?? 2;
   if (mint && mintPlan(coin.id)) {
     return variantUnit(coin, { ...hold, grade: hold.grade ?? grade }, mint).price;
   }
