@@ -451,7 +451,7 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
         </>
       ) : (
         <p className="mt-1 text-sm text-muted" role="status">
-          {state === "busy" ? "Cerco la voce su Wikipedia…" : state === "none" ? "Non ho trovato una voce per questa descrizione. Prova a scrivere in Modifica il nome del tipo, per esempio «Sterlina» o «500 lire Caravelle»." : state === "error" ? "Wikipedia non ha risposto. Riprova tra poco." : "Nessuna scheda ancora."}
+          {state === "busy" ? "Cerco la voce su Wikipedia…" : state === "none" ? "Non ho trovato una scheda online per questo pezzo. Con «Cerca su Google» apri la ricerca già scritta." : state === "error" ? "Wikipedia non ha risposto. Riprova tra poco." : "Nessuna scheda ancora."}
         </p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
@@ -672,7 +672,10 @@ export function Cofanetti({
   onUpdate,
   onRemove,
   autoNew = 0,
+  onOpenCoin,
 }: {
+  /** Apre la scheda di una moneta del catalogo che sta dentro un cofanetto. */
+  onOpenCoin?: (id: string) => void;
   sets: CoinSet[];
   entries: Entry[];
   onAdd: (draft: SetDraft) => void;
@@ -1483,7 +1486,17 @@ export function Cofanetti({
                       ? `${coin.country} ${coin.year}${slot.mint ? ` ${slot.mint}` : ""} — ${coin.title}`
                       : raw;
                     return (
-                      <li key={raw} className="mt-2 flex items-center justify-between gap-3">
+                      <li key={raw} className="mt-2">
+                        <button
+                          type="button"
+                          className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
+                          aria-label={`Apri la scheda di ${name}`}
+                          onClick={() => {
+                            if (!coin || !onOpenCoin) return;
+                            setOpenId(null);
+                            onOpenCoin(slot.id);
+                          }}
+                        >
                         <span className="flex min-w-0 items-center gap-2">
                           <img
                             src={`/coins/sm/${slot.id}.webp`}
@@ -1493,8 +1506,9 @@ export function Cofanetti({
                           <span className="min-w-0 truncate">{name}</span>
                         </span>
                         <span className="shrink-0 tabular-nums text-muted">
-                          {unit == null ? "non calcolabile" : formatEUR(unit)}
+                          {unit == null ? "non calcolabile" : formatEUR(unit)} ›
                         </span>
+                        </button>
                       </li>
                     );
                   })}
@@ -1529,7 +1543,34 @@ export function Cofanetti({
                   })}
                 </ul>
               )}
-              {set.mintage == null ? <p className="mt-1 text-xs text-muted">Tiratura non nota</p> : null}
+              {set.mintage != null ? <p className="mt-1 text-xs text-muted">Tiratura del cofanetto: {set.mintage.toLocaleString("it-IT")}</p> : null}
+              {set.contents.length > 0 ? (
+                <section className="mt-5 border-t border-line pt-4" aria-label="Informazioni">
+                  <h3 className="font-display text-xl">Informazioni</h3>
+                  {(() => {
+                    const coins = set.contents.map((raw) => byId[contentId(raw).id]).filter(Boolean);
+                    const countries = new Set(coins.map((coin) => coin.country)).size;
+                    const known = coins.filter((coin) => coin.mintage != null);
+                    const total = known.reduce((sum, coin) => sum + (coin.mintage ?? 0), 0);
+                    return (
+                      <>
+                        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                          <dt className="text-muted">Monete</dt>
+                          <dd className="text-cream">{coins.length}{countries > 1 ? `, di ${countries} paesi` : ""}</dd>
+                          {known.length > 0 ? (
+                            <>
+                              <dt className="text-muted">Tiratura</dt>
+                              <dd className="text-cream">{total.toLocaleString("it-IT")}{known.length < coins.length ? ` (nota per ${known.length} su ${coins.length})` : ""}</dd>
+                            </>
+                          ) : null}
+                        </dl>
+                        {coins[0]?.description ? <p className="mt-2 line-clamp-5 text-sm leading-relaxed text-cream">{coins[0].description}</p> : null}
+                        <p className="mt-2 text-xs text-muted">Dati del catalogo dell'app. Tocca una moneta qui sopra per la sua scheda, il grafico e i prezzi di oggi.</p>
+                      </>
+                    );
+                  })()}
+                </section>
+              ) : (
               <SetInfoBlock
                 set={set}
                 onInfo={(info, fill) => {
@@ -1550,6 +1591,7 @@ export function Cofanetti({
                   onUpdate(setId, { ...rest, country: rest.country || (info ? (known?.country ?? "") : ""), freePieces, info: fixed ?? undefined });
                 }}
               />
+              )}
               <section className="mt-5 border-t border-line pt-4" aria-label="Prezzi nel tempo">
                 <h3 className="font-display text-xl">Prezzi nel tempo</h3>
                 {(() => {
@@ -1568,7 +1610,9 @@ export function Cofanetti({
                   );
                 })()}
               <PriceChart points={seriesOf(set, metal)} />
-              {set.contents.length === 0 && pieces.length > 1 && !samePieces(pieces) && !bullionOnly(set) ? (
+              {set.contents.length > 1 ? (
+                <p className="mt-3 text-sm leading-relaxed text-cream">Il valore è la somma delle monete dentro. Ognuna ha il suo prezzo: toccala nell'elenco per la scheda e i prezzi di oggi.</p>
+              ) : set.contents.length === 0 && pieces.length > 1 && !samePieces(pieces) && !bullionOnly(set) ? (
                 <PiecePrices
                   set={set}
                   onDone={(next, total, date) => {

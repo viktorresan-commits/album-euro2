@@ -671,7 +671,7 @@ export function AlbumApp() {
 								<AlbumSegments scope={scope} setScope={setScope} counts={scopeCounts} />
 								{scope === "cofanetti" ? (
 									<div className="mt-4">
-										<Cofanetti sets={sets} entries={entries.filter((coin) => !coin.medal)} onAdd={addSet} onUpdate={updateSet} onRemove={removeSet} autoNew={newSet} />
+										<Cofanetti sets={sets} entries={entries.filter((coin) => !coin.medal)} onAdd={addSet} onUpdate={updateSet} onRemove={removeSet} autoNew={newSet} onOpenCoin={setOpenId} />
 									</div>
 								) : (
 									<Catalog

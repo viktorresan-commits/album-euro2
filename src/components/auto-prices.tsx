@@ -165,7 +165,7 @@ export function AutoPrices({
             ? "Dalla descrizione non ricavo abbastanza parole per cercare. Tocca Modifica e scrivi nel titolo paese, valore e anno, per esempio «Italia 500 lire 1958»."
             : found.tried.web === "errore"
               ? found.webNote || "I siti non hanno risposto in tempo. Riprova tra poco."
-              : "Non ho trovato annunci sicuri di questo oggetto. Prova a correggere titolo, paese o anno e cerca di nuovo."}
+              : "Non ho trovato annunci di questo pezzo nei negozi che riesco a leggere: MA-Shops, Numismatica Varesina (italiano) ed euro-coins.tv. Se il titolo è impreciso, correggilo in Modifica."}
         </p>
       ) : null}
 

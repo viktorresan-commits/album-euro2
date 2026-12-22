@@ -213,7 +213,20 @@ export function maShopsForSet(rows: MaRow[], want: { code: string; year: number;
 export function italianShopWords(input: { title: string; extras?: string; year?: number | null }): string {
   const text = `${input.title} ${input.extras ?? ""}`;
   const unit = text.match(/(\d+(?:[.,]\d+)?)\s*(lire|lira|centesimi|scudi|scudo|soldi|baiocchi|tallero|ducati)\b/i);
-  if (!unit) return "";
+  if (!unit) {
+    // Senza un valore in lire: medaglie e pezzi italiani si cercano con le parole più distintive del titolo.
+    const words = input.title
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N} ]+/gu, " ")
+      .split(/\s+/)
+      .filter((word) => word.length >= 5 && !/^(della|delle|degli|dello|medaglia|moneta|monete|argento|commemorativa|euro|serie|comune|italia|repubblica)$/.test(word));
+    let out = "";
+    for (const word of words) {
+      if (`${out} ${word}`.trim().length > 25) break;
+      out = `${out} ${word}`.trim();
+    }
+    return out.includes(" ") ? out : "";
+  }
   const inText = text.match(/\b(1[5-9]\d{2}|20\d{2})\b/);
   const year = inText ? inText[1] : input.year && input.year > 0 ? String(input.year) : "";
   const word = /^lira$/i.test(unit[2]) ? "lire" : unit[2].toLowerCase();
