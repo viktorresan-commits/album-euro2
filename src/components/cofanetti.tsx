@@ -883,6 +883,8 @@ function nameSearch(piece: FreePiece, set: { kind: SetKind; title: string; count
   return shopSearchWords({ title: key.charAt(0).toUpperCase() + key.slice(1), country: set.country, year: set.year });
 }
 
+const MIX_COLOR: Record<string, string> = { Oro: "#f5d076", Argento: "#7aa2e3", Confezioni: "#00e5ff", Altro: "#2979ff" };
+
 function bullionOnly(set: { contents: string[]; freePieces?: FreePiece[] }): boolean {
   const pieces = set.freePieces ?? [];
   // Solo i tipi che hanno una quotazione di mercato giornaliera: per gli altri ori si mostrano gli annunci, senza applicarli da soli.
@@ -1186,11 +1188,44 @@ export function Cofanetti({
   const [contentQuery, setContentQuery] = useState("");
   const [seen, setSeen] = useState<Seen | null>(null);
   const [pieceSearch, setPieceSearch] = useState("");
-  const ordered = useMemo(() => [...sets].sort((a, b) => b.year - a.year || a.title.localeCompare(b.title, "it")), [sets]);
+  const byId = useMemo(() => Object.fromEntries(entries.map((coin) => [coin.id, coin])), [entries]);
+  const cofHoldings = useCollection((state) => state.holdings);
+  const [cofQuery, setCofQuery] = useState("");
+  const [sortBy, setSortBy] = useState<"valore" | "anno" | "nome">("valore");
+  const [onlyFix, setOnlyFix] = useState(false);
+  // Quanto aggiunge ogni cofanetto al totale: serve per ordinare, per la barra e per segnare quelli senza prezzo.
+  const worthOf = useMemo(() => new Map(sets.map((set) => [set.id, setContribution({ ...set, freePieces: set.freePieces ?? [] }, { byId, metal, holdings: cofHoldings })])), [sets, byId, metal, cofHoldings]);
+  const ordered = useMemo(
+    () =>
+      [...sets].sort((a, b) =>
+        sortBy === "nome" ? a.title.localeCompare(b.title, "it") : sortBy === "anno" ? b.year - a.year || a.title.localeCompare(b.title, "it") : (worthOf.get(b.id) ?? -1) - (worthOf.get(a.id) ?? -1) || b.year - a.year,
+      ),
+    [sets, sortBy, worthOf],
+  );
+  const toFix = sets.filter((set) => worthOf.get(set.id) == null).length;
+  // Di cosa è fatto il valore: oro, argento, confezioni di zecca, il resto.
+  const mix = useMemo(() => {
+    const parts = { Oro: 0, Argento: 0, Confezioni: 0, Altro: 0 };
+    for (const set of sets) {
+      const worth = worthOf.get(set.id);
+      if (worth == null || worth <= 0) continue;
+      const metals = (set.freePieces ?? []).map((piece) => piece.metal);
+      const key = metals.includes("oro") ? "Oro" : metals.includes("argento") ? "Argento" : ["proof", "divisionale", "coincard", "folder", "rotolino", "serie"].includes(set.kind) ? "Confezioni" : "Altro";
+      parts[key] += worth;
+    }
+    const total = parts.Oro + parts.Argento + parts.Confezioni + parts.Altro;
+    return total > 0 ? (Object.entries(parts) as [keyof typeof parts, number][]).filter(([, value]) => value > 0).map(([name, value]) => ({ name, pct: Math.round((value / total) * 100) })) : [];
+  }, [sets, worthOf]);
   // Filtro per tipo: monete, medaglie, lingotti, divisionali… Compare solo se hai almeno due tipi diversi.
   const [kindFilter, setKindFilter] = useState<SetKind | "tutti">("tutti");
   const kindsPresent = SET_KINDS.map((kind) => ({ ...kind, n: sets.filter((set) => set.kind === kind.id).length })).filter((kind) => kind.n > 0);
-  const shown = kindFilter === "tutti" || !kindsPresent.some((kind) => kind.id === kindFilter) ? ordered : ordered.filter((set) => set.kind === kindFilter);
+  const needle = cofQuery.trim().toLocaleLowerCase("it");
+  const fixing = onlyFix && toFix > 0;
+  const shown = ordered
+    .filter((set) => kindFilter === "tutti" || !kindsPresent.some((kind) => kind.id === kindFilter) || set.kind === kindFilter)
+    .filter((set) => !fixing || worthOf.get(set.id) == null)
+    .filter((set) => !needle || `${set.title} ${set.country} ${set.year} ${(set.freePieces ?? []).map((piece) => piece.description).join(" ")}`.toLocaleLowerCase("it").includes(needle));
+  const feature = sortBy === "valore" && !needle && !fixing && kindFilter === "tutti" && shown.length > 2 && worthOf.get(shown[0].id) != null ? shown[0].id : null;
   const seeToken = useRef(0);
 
   /** Foto nuova nel modulo: chiedo al server che cosa c'è e compilo da solo titolo, anno, pezzi e miniature. */
@@ -1268,7 +1303,6 @@ export function Cofanetti({
       setPhotoNote("Non sono riuscito a leggere questa foto. Riprova con un'altra.");
     }
   }
-  const byId = useMemo(() => Object.fromEntries(entries.map((coin) => [coin.id, coin])), [entries]);
   const countries =
     draft.country && !COUNTRY_NAMES.includes(draft.country)
       ? [...COUNTRY_NAMES, draft.country]
@@ -1388,20 +1422,46 @@ export function Cofanetti({
         </button>
       </div>
       <SetsSummary sets={sets} byId={byId} metal={metal} />
-      <details className="album-worth mt-2 text-sm text-muted">
-        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 text-cream">
-          <span className="grid size-6 place-items-center rounded-full text-xs text-muted ring-1 ring-line" aria-hidden="true">
-            i
-          </span>
-          Come si calcola il valore
-        </summary>
-        <p className="pb-2">
-          Il valore è quello che scrivi tu. Se lo lasci vuoto uso la somma del contenuto, per ogni cofanetto. Se
-          manca anche quella, uso il prezzo pagato, una volta sola. Se non c’è un prezzo, il cofanetto resta fuori
-          dal totale. Una moneta collegata conta come posseduta, ma non si somma un’altra volta.
-        </p>
-      </details>
-      <MetalPrices />
+      {mix.length > 1 ? (
+        <div className="mt-3" data-mix="1">
+          <div className="flex h-2 overflow-hidden rounded-full" aria-hidden="true">
+            {mix.map((part) => (
+              <span key={part.name} style={{ width: `${part.pct}%`, background: MIX_COLOR[part.name] }} />
+            ))}
+          </div>
+          <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] text-muted tabular-nums">
+            {mix.map((part) => (
+              <span key={part.name}>
+                <i className="mr-1 inline-block size-2 rounded-[2px] align-middle" style={{ background: MIX_COLOR[part.name] }} />
+                {part.name} {part.pct}%
+              </span>
+            ))}
+          </p>
+        </div>
+      ) : null}
+      {toFix > 0 ? (
+        <button type="button" className="fix-note mt-3 flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-[13px]" aria-pressed={fixing} data-fix="1" onClick={() => setOnlyFix(!fixing)}>
+          <b className="shrink-0 text-gold tabular-nums">{toFix} da sistemare</b>
+          <span className="min-w-0 flex-1 text-cream">manca il prezzo</span>
+          <span className="shrink-0 font-semibold text-cyan">{fixing ? "Mostra tutti" : "Apri ›"}</span>
+        </button>
+      ) : null}
+      {sets.length > 3 ? (
+        <div className="mt-3 flex gap-2">
+          <label className="min-w-0 flex-1">
+            <span className="sr-only">Cerca nei cofanetti</span>
+            <input value={cofQuery} onChange={(event) => setCofQuery(event.target.value)} placeholder="Cerca nei cofanetti" data-cof-search="1" className="search-glass min-h-10 w-full rounded-xl px-3 text-[14px] text-cream outline-none placeholder:text-muted" />
+          </label>
+          <label className="shrink-0">
+            <span className="sr-only">Ordina</span>
+            <select value={sortBy} onChange={(event) => setSortBy(event.target.value as "valore" | "anno" | "nome")} data-cof-sort="1" className="search-glass min-h-10 rounded-xl px-2.5 text-[13px] text-cream outline-none">
+              <option value="valore">Più preziosi</option>
+              <option value="anno">Più recenti</option>
+              <option value="nome">Per nome</option>
+            </select>
+          </label>
+        </div>
+      ) : null}
       {open ? (
         <form
           className="mt-4 rounded-3xl bg-surface p-4 ring-1 ring-line"
@@ -1848,9 +1908,9 @@ export function Cofanetti({
           })}
         </div>
       ) : null}
-      <ul className="mt-4">
+      <ul className="set-grid mt-3">
         {sets.length === 0 ? (
-          <li className="mt-8 text-center">
+          <li className="col-span-2 mt-8 text-center">
             <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-raised ring-1 ring-line">
               <svg viewBox="0 0 48 48" className="size-8 text-gold" fill="none" stroke="currentColor" strokeWidth="2">
                 <rect x="8" y="12" width="32" height="24" rx="3" />
@@ -1863,13 +1923,12 @@ export function Cofanetti({
             </button>
           </li>
         ) : null}
-        {shown.map((set, index) => {
+        {shown.map((set) => {
           const pieces = set.freePieces ?? [];
           // Dal più recente al più vecchio: l'anno fa da intestazione al primo cofanetto di ogni annata.
-          const sameYear = shown.filter((row) => row.year === set.year).length;
-          const head = index === 0 || shown[index - 1].year !== set.year ? `${set.year}${sameYear > 1 ? ` · ${sameYear} voci` : ""}` : undefined;
           return (
-            <li key={set.id} data-year-head={head} className={"set-card mt-3 rounded-3xl p-4" + (openId === set.id ? " set-card-open" : "")}>
+            <li key={set.id} data-set={set.id} className={"set-card" + (feature === set.id ? " set-card-wide" : "") + (openId === set.id ? " set-card-open" : "")}>
+              {feature === set.id ? <p className="px-3 pt-2.5 text-[12px] text-muted">Il più prezioso</p> : null}
               <button type="button" className="w-full text-left" aria-haspopup="dialog" onClick={() => {
                 // Aprire la scheda fa partire da sola la ricerca dei prezzi.
                 setOpenId(set.id);
@@ -1884,7 +1943,7 @@ export function Cofanetti({
                   const shownFaces = faces.slice(0, 3);
                   const metals = [...new Set(pieces.map((piece) => piece.metal).filter((item) => item !== "altro"))];
                   return (
-                    <div className="set-row">
+                    <div className="set-tile">
                       <div className="set-well" data-faces={shownFaces.length}>
                         {shownFaces.length === 0 ? (
                           <span className="font-display text-3xl text-gold/70" aria-hidden="true">
@@ -1895,22 +1954,28 @@ export function Cofanetti({
                         )}
                         {count > 3 ? <span className="set-well-more tabular-nums">+{count - 3}</span> : null}
                       </div>
-                      <div className="flex min-w-0 flex-col">
-                        <p className="flex items-center gap-1.5 text-[12px]">
-                          <span className="shrink-0 rounded-full bg-gold/15 px-2 py-0.5 font-medium text-gold">{SET_KINDS.find((kind) => kind.id === set.kind)?.label}</span>
-                          <span className="min-w-0 truncate text-muted">
-                            {set.country ? `${set.country}, ` : ""}
-                            <span className="tabular-nums">{set.year}</span>
+                      <div className="set-tile-text flex min-w-0 flex-col">
+                        <p className="flex items-center justify-between gap-1.5 text-[11.5px]">
+                          <span className="min-w-0 truncate rounded-full bg-gold/15 px-2 py-0.5 font-semibold text-gold">{SET_KINDS.find((kind) => kind.id === set.kind)?.label}</span>
+                          <span className="shrink-0 text-muted tabular-nums">
+                            {set.year}
+                            {count > 1 ? ` · ${count} pezzi` : ""}
                           </span>
                         </p>
-                        <h3 className="mt-1.5 line-clamp-2 font-display text-[19px] leading-snug [overflow-wrap:anywhere]">{set.title}</h3>
-                        <p className="mt-1 text-[12px] text-muted tabular-nums">
-                          {count === 0 ? "Nessuna moneta collegata" : `${count} ${count === 1 ? "pezzo" : "pezzi"}`}
-                          {metals.length === 1 ? ` · ${metals[0]}` : ""}
-                        </p>
-                        <div className="mt-auto pt-2">
-                          <SetFigures set={{ ...set, freePieces: pieces }} byId={byId} metal={metal} />
-                        </div>
+                        <h3 className="mt-1.5 line-clamp-2 min-h-[2.5em] text-[14px] leading-tight font-semibold [overflow-wrap:anywhere]">{set.title}</h3>
+                        {(() => {
+                          const worth = worthOf.get(set.id) ?? null;
+                          // Crescita: dal prezzo pagato, oppure dal primo prezzo trovato se ce ne sono almeno due.
+                          const history = set.history ?? [];
+                          const base = set.paid != null && set.paid > 0 ? set.paid : history.length > 1 ? history[0].price : null;
+                          const pct = worth != null && base != null && base > 0 ? Math.round(((worth - base) / base) * 100) : null;
+                          return (
+                            <p className="mt-1.5 flex items-center justify-between gap-2">
+                              {worth == null ? <span className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold text-gold ring-1 ring-gold/50">manca il prezzo</span> : pct != null && pct !== 0 ? <span className={"text-[11.5px] font-semibold tabular-nums " + (pct > 0 ? "text-[#7fd6a0]" : "text-[#ff9a8a]")}>{pct > 0 ? "+" : ""}{pct}%</span> : <span />}
+                              <span className={"font-bold text-gold tabular-nums " + (feature === set.id ? "text-[20px]" : "text-[15px]")}>{worth == null ? "—" : formatEUR(worth)}</span>
+                            </p>
+                          );
+                        })()}
                       </div>
                     </div>
                   );
@@ -2269,6 +2334,20 @@ export function Cofanetti({
           );
         })}
       </ul>
+      <details className="album-worth mt-2 text-sm text-muted">
+        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 text-cream">
+          <span className="grid size-6 place-items-center rounded-full text-xs text-muted ring-1 ring-line" aria-hidden="true">
+            i
+          </span>
+          Come si calcola il valore
+        </summary>
+        <p className="pb-2">
+          Il valore è quello che scrivi tu. Se lo lasci vuoto uso la somma del contenuto, per ogni cofanetto. Se
+          manca anche quella, uso il prezzo pagato, una volta sola. Se non c’è un prezzo, il cofanetto resta fuori
+          dal totale. Una moneta collegata conta come posseduta, ma non si somma un’altra volta.
+        </p>
+      </details>
+      <MetalPrices />
     </div>
   );
 }
