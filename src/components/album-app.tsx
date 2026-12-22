@@ -4,7 +4,7 @@ import { ordinaryCat } from "@/data/ordinarie-cat";
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 import { Close as DialogClose, Content as DialogContent, Description as DialogDescription, Overlay as DialogOverlay, Portal as DialogPortal, Root as Dialog, Title as DialogTitle } from "@radix-ui/react-dialog";
-import { Check, ChevronLeft, Minus, Plus, X, ZoomIn } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, Minus, Plus, X, ZoomIn } from "lucide-react";
 import { motion, MotionConfig } from "motion/react";
 import { AlbumSegments, AlbumToolbar, AppHeader, BottomNav, BottomSheet, FilterSheet, MoreSheet, PlusSheet, SHEET_SPRING } from "@/components/album-chrome";
 import { Coin3D } from "@/components/coin-3d";
@@ -840,19 +840,22 @@ export function AlbumApp() {
 	);
 }
 /** Intestazione di gruppo: anno o paese, con quante ne hai. */
-function GroupHead({ label, code, owned, all, wide }) {
+function GroupHead({ label, code, owned, all, wide, open, onToggle }) {
 	return (
-		<li className={(wide ? "col-span-3 " : "") + "group-head mt-4 flex flex-wrap items-end justify-between gap-x-3 gap-y-2 first:mt-0"}>
-			<h2 className="flex items-center gap-2 font-display text-[22px] leading-none">
-				{code ? <Flag code={code} className="h-4 w-6" /> : null}
-				{label}
-			</h2>
-			<p className="text-[13px] text-muted tabular-nums">
-				{owned} di {all}
-			</p>
-			<span className="group-bar" aria-hidden="true">
-				<span style={{ width: `${all > 0 ? Math.round((owned / all) * 100) : 0}%` }} />
-			</span>
+		<li className={(wide ? "col-span-3 " : "") + "group-head mt-2 first:mt-0"} data-group={label} data-open={open ? "1" : "0"}>
+			<button type="button" aria-expanded={open} className="flex min-h-12 w-full flex-wrap items-end justify-between gap-x-3 gap-y-2 text-left" onClick={onToggle}>
+				<h2 className="flex items-center gap-2 font-display text-[22px] leading-none">
+					{code ? <Flag code={code} className="h-4 w-6" /> : null}
+					{label}
+				</h2>
+				<span className="flex items-center gap-1.5 text-[13px] text-muted tabular-nums">
+					{owned} di {all}
+					<ChevronDown className={"size-5 text-gold transition-transform " + (open ? "rotate-180" : "")} aria-hidden="true" />
+				</span>
+				<span className="group-bar" aria-hidden="true">
+					<span style={{ width: `${all > 0 ? Math.round((owned / all) * 100) : 0}%` }} />
+				</span>
+			</button>
 		</li>
 	);
 }
@@ -952,7 +955,38 @@ function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setB
 		}
 		return map;
 	}, [coins, holdings, sort]);
-	const visible = shown.slice(0, page);
+	// Gruppi a tendina (anni o paesi): si apre quello che tocchi. Con una ricerca scritta sono tutti aperti.
+	const [openGroups, setOpenGroups] = useState({ sort: "", keys: null });
+	const openAll = !grouped || query.trim() !== "";
+	const firstOwned = useMemo(() => {
+		if (!grouped) return "";
+		const hit = shown.find((coin) => holdingOf(holdings, coin.id).qty > 0) ?? shown[0];
+		return hit ? keyOf(hit) : "";
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambio di ordinamento o di elenco
+	}, [listKey]);
+	const openKeys = openGroups.sort === sort && openGroups.keys ? openGroups.keys : new Set(firstOwned ? [firstOwned] : []);
+	const toggleGroup = (key) => {
+		const next = new Set(openKeys);
+		if (next.has(key)) next.delete(key);
+		else next.add(key);
+		setOpenGroups({ sort, keys: next });
+	};
+	const display = useMemo(() => {
+		if (!grouped) return shown;
+		const rows = [];
+		let last = null;
+		for (const coin of shown) {
+			const key = keyOf(coin);
+			if (key !== last) {
+				last = key;
+				rows.push({ __head: key });
+			}
+			if (openAll || openKeys.has(key)) rows.push(coin);
+		}
+		return rows;
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- keyOf dipende solo da sort
+	}, [shown, grouped, openAll, openGroups, firstOwned, sort]);
+	const visible = display.slice(0, page);
 	const vetrina = layout === "vetrina";
 	let previous = "";
 	const empty =
@@ -987,12 +1021,16 @@ function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setB
 						)}
 						<ul className={vetrina ? "album-grid mt-4 grid grid-cols-3 gap-x-2.5 gap-y-[18px]" : "mt-3"}>
 							{visible.flatMap((coin) => {
+								if (coin.__head) {
+									const stat = stats.get(coin.__head);
+									return [<GroupHead key={`gruppo-${coin.__head}`} label={coin.__head} code={sort === "paese" ? stat?.code : ""} owned={stat?.owned ?? 0} all={stat?.all ?? 0} wide={vetrina} open={openAll || openKeys.has(coin.__head)} onToggle={() => toggleGroup(coin.__head)} />];
+								}
 								const h = holdingOf(holdings, coin.id);
 								const qty = h.qty;
 								const owned = qty > 0;
 								const items = [];
 								const key = keyOf(coin);
-								if (grouped && key !== previous) {
+								if (false && grouped && key !== previous) {
 									previous = key;
 									const stat = stats.get(key);
 									items.push(<GroupHead key={`gruppo-${key}`} label={key} code={sort === "paese" ? stat?.code : ""} owned={stat?.owned ?? 0} all={stat?.all ?? 0} wide={vetrina} />);
@@ -1062,7 +1100,7 @@ function Catalog({ coins, holdings, query, setQuery, year, country, bucket, setB
 								);
 								return items;
 							})}
-							{visible.length < shown.length ? <li ref={sentinel} className={(vetrina ? "col-span-3 " : "") + "h-8"} aria-hidden="true" /> : null}
+							{visible.length < display.length ? <li ref={sentinel} className={(vetrina ? "col-span-3 " : "") + "h-8"} aria-hidden="true" /> : null}
 						</ul>
 					</>
 				)
@@ -1239,7 +1277,15 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 													<span className="text-gold">{"★".repeat(stars)}</span> {RARITY_NAME[stars]}
 												</>
 											) : (
-												(!coin.custom && !coin.ordinary && coin.year >= UPCOMING_YEAR ? "Annunciata, non ancora emessa" : "Tiratura non pubblicata")
+												(!coin.custom && !coin.ordinary && coin.year >= UPCOMING_YEAR ? (
+													<>
+														Annunciata, non ancora emessa
+														<a data-upcoming-img="1" href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`2 euro ${coin.year} ${coin.country} ${coin.title}`)}`} target="_blank" rel="noreferrer" className="mt-1 block min-h-9 font-medium text-gold underline underline-offset-4">
+															Cerca il disegno online
+														</a>
+														<span className="block text-xs text-muted-2">La foto ufficiale entra nell'album quando la pubblica la Banca centrale europea. Se la moneta ce l'hai, fotografala in «La mia».</span>
+													</>
+												) : "Tiratura non pubblicata")
 											)}
 											{coin.mintage ? <span className="tabular-nums"> · {formatMintage(coin.mintage)} pezzi</span> : null}
 										</>

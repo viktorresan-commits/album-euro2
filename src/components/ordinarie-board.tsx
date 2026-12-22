@@ -5,6 +5,8 @@ import { MINT_CITY } from "@/data/facts";
 import { ORD_CAT_AS_OF, ORD_CAT_SOURCE, ordinaryCat, type OrdinaryCat } from "@/data/ordinarie-cat";
 import { formatEUR, pieceStates } from "@/data/values";
 import { holdingOf, type Holding } from "@/lib/collection";
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 
 /** 4.990.000 → «4,99 mln»; 250.000 → «250 mila». */
 function shortMintage(n: number): string {
@@ -34,6 +36,8 @@ export function OrdinaryBoard({
   onOpen: (id: string) => void;
   onMint: (id: string, letter: string) => void;
 }) {
+  // Ogni paese è una tendina: chiusa mostra moneta, nome e quanti anni hai; aperta mostra gli anni uno per uno.
+  const [openFaces, setOpenFaces] = useState<Set<string>>(new Set());
   const q = query.trim().toLocaleLowerCase("it");
   const faces = ORDINARY_FACES.filter((face) => {
     if (country !== "tutti" && face.country !== country) return false;
@@ -48,6 +52,9 @@ export function OrdinaryBoard({
   if (visible.length === 0) {
     return <p className="mt-6 text-sm text-muted">Nessuna faccia ordinaria con questi filtri.</p>;
   }
+  // Con un filtro o una ricerca restano poche facce: le apro tutte.
+  const narrowed = Boolean(q) || country !== "tutti" || visible.length <= 2;
+  const isOpen = (id: string) => narrowed || openFaces.has(id);
   const shownIds = visible.flatMap((face) => face.years.map((item) => `${face.id}-${item}`));
   const mine = shownIds.filter((id) => holdingOf(holdings, id).qty > 0);
   const minePieces = mine.reduce((sum, id) => sum + holdingOf(holdings, id).qty, 0);
@@ -96,7 +103,8 @@ export function OrdinaryBoard({
           const best = cats.length > 0 ? cats.reduce((top, row) => ((row.cat as OrdinaryCat).price > (top.cat as OrdinaryCat).price ? row : top)) : null;
           const front = ordinaryImg(face.id, true);
           return (
-            <li key={face.id} className="mt-3 rounded-3xl border border-line bg-surface p-3.5">
+            <li key={face.id} className="mt-3 rounded-3xl border border-line bg-surface p-3.5" data-face={face.id}>
+              <button type="button" aria-expanded={isOpen(face.id)} className="block w-full text-left" onClick={() => setOpenFaces((prev) => { const next = new Set(prev); if (next.has(face.id)) next.delete(face.id); else next.add(face.id); return next; })}>
               <div className="flex items-start gap-3">
                 <span className="flex shrink-0 items-center" aria-hidden="true">
                   {front ? <img src={front} alt="" loading="lazy" className="set-coin relative z-[1] size-16 rounded-full bg-cream object-cover" /> : null}
@@ -117,10 +125,13 @@ export function OrdinaryBoard({
                     {ownedYears} {ownedYears === 1 ? "anno" : "anni"} su {face.years.length}
                   </p>
                 </div>
+                <ChevronDown className={"mt-1 size-5 shrink-0 text-gold transition-transform " + (isOpen(face.id) ? "rotate-180" : "")} aria-hidden="true" />
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/60" aria-hidden="true">
                 <div className="h-full rounded-full bg-gold" style={{ width: `${Math.round((ownedYears / Math.max(1, face.years.length)) * 100)}%` }} />
               </div>
+              </button>
+              <div hidden={!isOpen(face.id)}>
               {prices.length > 0 && best ? (
                 <p className="mt-2 text-xs leading-relaxed text-cream">
                   Fior di conio: da {formatEUR(Math.min(...prices))} a {formatEUR(Math.max(...prices))}. L'anno che vale di più è il {best.year}
@@ -204,6 +215,7 @@ export function OrdinaryBoard({
                       );
                     })
                 : null}
+              </div>
             </li>
           );
         })}
