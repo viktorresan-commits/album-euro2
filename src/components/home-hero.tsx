@@ -86,9 +86,9 @@ export function HomeHero({
 
   return (
     <section className="home-hero mb-4" aria-label="La tua collezione">
-      <div className="home-card relative overflow-hidden rounded-3xl p-4 ring-1 ring-line">
-        <div className="flex items-center gap-4">
-          <div className="holo-gauge relative size-[136px] shrink-0">
+      <div className="home-card relative overflow-hidden rounded-[18px] p-4">
+        <div className="flex items-center gap-3.5">
+          <div className="holo-gauge relative size-[116px] shrink-0">
             <svg viewBox="0 0 136 136" className="size-full" aria-hidden="true">
               <defs>
                 <linearGradient id="home-ring" x1="0" y1="0" x2="1" y2="1">
@@ -130,16 +130,16 @@ export function HomeHero({
             </div>
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-[22px] leading-tight text-cream">La tua collezione</h2>
-            <p className="mt-1 text-sm text-muted">
+            <h2 className="text-[18px] leading-tight font-bold tracking-[-0.3px] whitespace-nowrap text-cream">La tua collezione</h2>
+            <p className="mt-0.5 text-[13px] text-muted">
               <span className="tabular-nums text-cream">{data.owned}</span> di <span className="tabular-nums">{data.total}</span> commemorative
             </p>
-            <button type="button" className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl bg-ink/50 px-3 py-1.5 text-left ring-1 ring-line" onClick={onValue}>
+            <button type="button" className="hud-tile mt-2.5 flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left" onClick={onValue}>
               <span className="min-w-0">
-                <span className="block text-[11px] tracking-[0.14em] text-muted uppercase">Valore</span>
-                <span className="block text-[14px] leading-snug font-medium text-gold tabular-nums">{worth}</span>
+                <span className="block text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">Valore</span>
+                <span className="block text-[14px] leading-snug font-bold text-cream tabular-nums">{worth}</span>
               </span>
-              <TrendingUp className="size-4 shrink-0 text-gold" aria-hidden="true" />
+              <TrendingUp className="size-5 shrink-0 text-cyan" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -151,9 +151,9 @@ export function HomeHero({
               ["Mancanti", String(data.total - data.owned)],
             ] as const
           ).map(([label, value]) => (
-            <div key={label} className="rounded-2xl bg-ink/40 px-2 py-2.5 ring-1 ring-line/70">
-              <dd className="font-display text-xl leading-none text-cream tabular-nums">{value}</dd>
-              <dt className="mt-1 text-[11px] text-muted">{label}</dt>
+            <div key={label} className="hud-tile rounded-xl px-2 py-2.5">
+              <dd className="text-[20px] leading-none font-bold text-[#4fd4ff] tabular-nums">{value}</dd>
+              <dt className="mt-1.5 text-[11px] text-muted">{label}</dt>
             </div>
           ))}
         </dl>
@@ -165,12 +165,12 @@ export function HomeHero({
 
       {data.goals.length > 0 ? (
         <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2">
-          <h3 className="text-[11px] tracking-[0.16em] text-cyan uppercase">Prossimi traguardi</h3>
+          <h3 className="text-[12px] font-bold tracking-[0.06em] text-[#4aa8ff] uppercase">Prossimi traguardi</h3>
           {data.goals.map((goal) => {
             const left = goal.all - goal.owned;
             return (
-              <button key={goal.kind} type="button" className="flex min-h-14 w-full min-w-0 items-center gap-3 rounded-2xl bg-raised px-3 py-2 text-left ring-1 ring-line" onClick={() => (goal.kind === "anno" ? onYear(goal.value) : onCountry(goal.value))}>
-                {goal.code ? <Flag code={goal.code} className="h-5 w-7 shrink-0 rounded-[3px]" /> : <span className="font-display w-7 shrink-0 text-center text-sm text-gold tabular-nums">{goal.label.slice(2)}</span>}
+              <button key={goal.kind} type="button" className="hud-row flex min-h-[52px] w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left" onClick={() => (goal.kind === "anno" ? onYear(goal.value) : onCountry(goal.value))}>
+                {goal.code ? <Flag code={goal.code} className="h-5 w-7 shrink-0 rounded-[3px]" /> : <span className="w-7 shrink-0 text-center text-[17px] font-bold text-gold tabular-nums">{goal.label.slice(2)}</span>}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] text-cream">
                     {goal.kind === "anno" ? `Annata ${goal.label}` : goal.label}: {left === 1 ? "te ne manca 1" : `te ne mancano ${left}`}
@@ -191,15 +191,16 @@ export function HomeHero({
 
       {data.recent.length > 0 ? (
         <div className="mt-3">
-          <h3 className="text-[11px] tracking-[0.16em] text-cyan uppercase">Ultime aggiunte</h3>
-          <ul className="home-strip -mx-4 mt-1 flex gap-3 overflow-x-auto px-4 pt-2.5 pb-2">
+          <h3 className="text-[12px] font-bold tracking-[0.06em] text-[#4aa8ff] uppercase">Ultime aggiunte</h3>
+          <ul className="home-strip -mx-4 mt-1 flex gap-[7px] overflow-x-auto px-4 pt-2.5 pb-2">
             {data.recent.map((coin) => (
-              <li key={coin.id} className="w-[72px] shrink-0">
-                <button type="button" className="block w-full text-center" onClick={() => onOpen(coin.id)} aria-label={`Apri ${coin.title}`}>
-                  <span className="coin-well mx-auto grid size-[64px] overflow-hidden rounded-full">
+              <li key={coin.id} className="w-[60px] shrink-0">
+                <button type="button" className="holo-item block w-full text-center" onClick={() => onOpen(coin.id)} aria-label={`Apri ${coin.title}`}>
+                  <span className="holo-coin mx-auto grid size-[54px] overflow-hidden rounded-full">
                     <img src={`/coins/sm/${coin.id}.webp`} alt="" width="256" height="256" loading="lazy" decoding="async" className="size-full object-cover" />
                   </span>
-                  <span className="mt-1 line-clamp-2 text-[11px] leading-tight text-muted">{coin.title}</span>
+                  <span className="holo-base" aria-hidden="true" />
+                  <span className="holo-caption"><span className="line-clamp-2">{coin.title}</span></span>
                 </button>
               </li>
             ))}
@@ -210,25 +211,29 @@ export function HomeHero({
       {boxes.length > 0 && onBoxes ? (
         <div className="mt-4">
           <button type="button" className="flex min-h-11 w-full items-center justify-between gap-3 text-left" onClick={onBoxes}>
-            <h3 className="font-display text-[20px] leading-tight text-cream">Cofanetti e pezzi speciali</h3>
-            <span className="flex shrink-0 items-center gap-1 text-sm text-gold tabular-nums">
+            <h3 className="text-[19px] leading-tight font-bold tracking-[-0.3px] text-cream">Cofanetti e pezzi speciali</h3>
+            <span className="gold-pill flex shrink-0 items-center gap-1 text-[14px] font-bold text-gold tabular-nums">
               {boxes.some((box) => box.value != null) ? formatEUR(boxes.reduce((sum, box) => sum + (box.value ?? 0), 0)) : `${boxes.length}`}
               <ChevronRight className="size-4" aria-hidden="true" />
             </span>
           </button>
-          <ul className="home-strip -mx-4 mt-1 flex gap-2.5 overflow-x-auto px-4 pt-1 pb-2">
+          <ul className="home-strip -mx-4 mt-1 flex gap-2 overflow-x-auto px-4 pt-1 pb-2">
             {boxes.slice(0, 12).map((box) => (
-              <li key={box.id} className="w-[132px] shrink-0">
-                <button type="button" className="set-card block w-full rounded-2xl p-3 text-left" onClick={onBoxes} aria-label={`Apri i cofanetti: ${box.title}`}>
-                  {box.cover ? (
-                    <img src={box.cover} alt="" loading="lazy" className="set-coin size-14 rounded-full bg-cream object-cover" />
-                  ) : (
-                    <span className="grid size-14 place-items-center rounded-full bg-ink/60 font-display text-lg text-gold ring-1 ring-line">{String(box.year).slice(-2)}</span>
-                  )}
-                  <span className="mt-2 line-clamp-2 block min-h-[2.4em] text-[13px] leading-tight text-cream">{box.title}</span>
-                  <span className="mt-1 flex items-baseline justify-between gap-1 text-xs text-muted tabular-nums">
-                    {box.year}
-                    <span className="text-[13px] font-medium text-gold">{box.value != null ? formatEUR(box.value) : "—"}</span>
+              <li key={box.id} className="w-[104px] shrink-0">
+                <button type="button" className="glass-case block h-full w-full rounded-xl text-left" onClick={onBoxes} aria-label={`Apri i cofanetti: ${box.title}`}>
+                  <span className="glass-case-stage">
+                    {box.cover ? (
+                      <img src={box.cover} alt="" loading="lazy" className="size-[58px] rounded-full bg-cream object-cover" />
+                    ) : (
+                      <span className="grid size-[58px] place-items-center rounded-full bg-ink/60 text-xl font-bold text-cyan ring-1 ring-line">{String(box.year).slice(-2)}</span>
+                    )}
+                  </span>
+                  <span className="block px-2 pt-1.5 pb-2">
+                    <span className="line-clamp-3 block min-h-[3.75em] text-[12px] leading-tight font-medium text-cream hyphens-auto [overflow-wrap:break-word]">{box.title}</span>
+                    <span className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted tabular-nums">
+                      {box.year}
+                      {box.value != null ? <span className="gold-pill !px-1.5 text-[11px] font-bold text-gold">{formatEUR(box.value)}</span> : null}
+                    </span>
                   </span>
                 </button>
               </li>
@@ -238,11 +243,11 @@ export function HomeHero({
       ) : null}
 
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <button type="button" className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-raised text-sm text-cream ring-1 ring-line" onClick={onMap}>
-          <MapIcon className="size-4 text-gold" aria-hidden="true" /> Mappa
+        <button type="button" className="hud-row flex min-h-12 items-center justify-center gap-2 rounded-xl text-[15px] font-medium text-cream" onClick={onMap}>
+          <MapIcon className="size-[18px] text-cyan" aria-hidden="true" /> Mappa
         </button>
-        <button type="button" className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-raised text-sm text-cream ring-1 ring-line" onClick={onExplore}>
-          <Compass className="size-4 text-gold" aria-hidden="true" /> Esplora
+        <button type="button" className="hud-row flex min-h-12 items-center justify-center gap-2 rounded-xl text-[15px] font-medium text-cream" onClick={onExplore}>
+          <Compass className="size-[18px] text-cyan" aria-hidden="true" /> Esplora
         </button>
       </div>
     </section>
