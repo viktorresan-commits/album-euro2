@@ -88,3 +88,19 @@ test("il database scaricato si può ricaricare nell'app", () => {
   const cols = wide[0].split(";").length;
   for (const row of wide.slice(1, 6)) assert.ok(row.split(";").length >= cols);
 });
+
+import { pieceStates as _pieceStates, quotedUnit as _quotedUnit } from "../data/values.ts";
+
+test("divisione per stato: il prezzo per pezzo è la media dei pezzi", () => {
+  const coin = { id: "fi-2004-1", code: "FI", year: 2004, face: 2, mintage: 1_000_000 };
+  const base = { qty: 3, grade: null, forTrade: false, note: "", valueOverride: null, paid: null, paidAt: null, sightings: [], mints: [], addedAt: null, variants: {}, history: [], mintReview: false };
+  const worn = _quotedUnit(coin, base, null).price;
+  const mint = _quotedUnit(coin, { ...base, grade: "fdc" as const }, "fdc").price;
+  assert.equal(worn, 2);
+  const split = { ...base, split: { fdc: 1, errori: 1, erroriValue: 30, erroriNote: "" } };
+  assert.deepEqual(_pieceStates(split), { circolate: 1, fdc: 1, errori: 1 });
+  assert.ok(Math.abs(_quotedUnit(coin, split, null).price * 3 - (2 + mint + 30)) < 0.01);
+  // oltre la quantità: si ferma
+  assert.deepEqual(_pieceStates({ ...base, qty: 1, split: { fdc: 5, errori: 0, erroriValue: null, erroriNote: "" } }), { circolate: 0, fdc: 1, errori: 0 });
+  assert.deepEqual(_pieceStates({ ...base, grade: "fdc" as const }), { circolate: 0, fdc: 3, errori: 0 });
+});

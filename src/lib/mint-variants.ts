@@ -178,7 +178,8 @@ export function catalogUnitInSet(
   }
   return quotedUnit(
     { id: coin.id, code: coin.code ?? "", year: coin.year ?? 2000, face: coin.face, mintage: coin.mintage, custom: coin.custom, medal: coin.medal, ordinary: coin.ordinary },
-    holding ?? null,
+    // La divisione per stato riguarda i pezzi sciolti, non la moneta dentro il cofanetto.
+    holding ? { ...holding, split: undefined } : null,
     // Dentro un cofanetto l'ordinaria resta al facciale: il catalogo anno per anno vale per la moneta sciolta.
     coin.ordinary ? null : grade,
   ).price;

@@ -3,7 +3,7 @@ import { ORDINARY_FACES } from "@/data/ordinarie";
 import { ordinaryBack, ordinaryImg } from "@/data/ordinarie-img";
 import { MINT_CITY } from "@/data/facts";
 import { ORD_CAT_AS_OF, ORD_CAT_SOURCE, ordinaryCat, type OrdinaryCat } from "@/data/ordinarie-cat";
-import { formatEUR } from "@/data/values";
+import { formatEUR, pieceStates } from "@/data/values";
 import { holdingOf, type Holding } from "@/lib/collection";
 
 /** 4.990.000 → «4,99 mln»; 250.000 → «250 mila». */
@@ -54,9 +54,17 @@ export function OrdinaryBoard({
   // Una ordinaria segnata fior di conio (o fondo specchio) conta al valore di catalogo; le altre 2 €. Un tuo prezzo vince sempre.
   const mineWorth = mine.reduce((sum, id) => {
     const h = holdingOf(holdings, id);
-    const unit = h.valueOverride != null ? h.valueOverride : h.grade === "fdc" || h.grade === "fs" ? (ordinaryCat(id)?.price ?? 2) : 2;
-    return sum + h.qty * unit;
+    if (h.valueOverride != null) return sum + h.qty * h.valueOverride;
+    const st = pieceStates(h);
+    return sum + st.circolate * 2 + st.fdc * (ordinaryCat(id)?.price ?? 2) + st.errori * (h.split?.erroriValue ?? 2);
   }, 0);
+  const mineStates = mine.reduce(
+    (sum, id) => {
+      const st = pieceStates(holdingOf(holdings, id));
+      return { circolate: sum.circolate + st.circolate, fdc: sum.fdc + st.fdc, errori: sum.errori + st.errori };
+    },
+    { circolate: 0, fdc: 0, errori: 0 },
+  );
   const mineMint = mine.reduce((sum, id) => sum + holdingOf(holdings, id).qty * (ordinaryCat(id)?.price ?? 2), 0);
   const read = shownIds.filter((id) => ordinaryCat(id)).length;
   return (
@@ -66,6 +74,7 @@ export function OrdinaryBoard({
         <div>
           <p className="text-[11px] text-muted">Pezzi tuoi</p>
           <p className="font-display text-xl tabular-nums">{minePieces}</p>
+          <p className="text-[10px] leading-tight text-muted-2 tabular-nums">{mineStates.circolate} circolate · {mineStates.fdc} fdc{mineStates.errori > 0 ? ` · ${mineStates.errori} con errore` : ""}</p>
         </div>
         <div>
           <p className="text-[11px] text-muted">Valgono</p>

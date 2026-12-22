@@ -15,7 +15,7 @@ import { mergeEntries, ordinaryEntries } from "@/data/entries";
 import { ORDINARY_FACES } from "@/data/ordinarie";
 import { ordinaryImg, ordinaryBack } from "@/data/ordinarie-img";
 import { albumTotals, setContribution } from "@/data/album-totals";
-import { UPCOMING_YEAR, circulatedUnit, formatEUR, formatFace, gradeUnit, latestSighting, marketQuote, quotedUnit, valueOrigin } from "@/data/values";
+import { UPCOMING_YEAR, circulatedUnit, formatEUR, formatFace, gradeUnit, latestSighting, marketQuote, pieceStates, quotedUnit, valueOrigin } from "@/data/values";
 import { backupSummary, exportBackup, parseBackup } from "@/lib/backup";
 import { FACTS, formatIssued, MINT_CITY } from "@/data/facts";
 import { formatMintage, RARITY_NAME, rarityDetail, rarityOf } from "@/data/rarity";
@@ -1094,6 +1094,11 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 	const dups = duplicatesOf({ ...holding, qty });
 	const setVariantQty = useCollection((s) => s.setVariantQty);
 	const setVariantValue = useCollection((s) => s.setVariantValue);
+	const setSplit = useCollection((s) => s.setSplit);
+	const states = pieceStates(holding);
+	const [errDraft, setErrDraft] = useState(holding.split?.erroriValue != null ? String(holding.split.erroriValue).replace(".", ",") : "");
+	const [errNote, setErrNote] = useState(holding.split?.erroriNote ?? "");
+	const writeSplit = (patch) => setSplit(coin.id, { fdc: states.fdc, errori: states.errori, erroriValue: holding.split?.erroriValue ?? null, erroriNote: holding.split?.erroriNote ?? "", ...patch });
 	const quote = quotedUnit(coin, holding, holding.grade);
 	const worn = circulatedUnit(coin);
 	const mint = gradeUnit(coin, "fdc");
@@ -1272,7 +1277,7 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 								<legend className="sr-only">Stato di conservazione</legend>
 								<div className={"grid gap-1.5 " + (grades.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
 									{grades.map((g) => {
-										const active = holding.grade === g.id && qty > 0;
+										const active = qty > 0 && (g.id === "fdc" ? states.fdc === qty && holding.grade !== "fs" : g.id === "circolata" ? holding.grade === "circolata" && states.circolate === qty : holding.grade === g.id);
 										return (
 											<button
 												key={g.id}
@@ -1291,6 +1296,51 @@ function CoinSheet({ coin, holding, onClose, onQty, onGrade, onTrade, onNote, on
 									})}
 								</div>
 							</fieldset>
+							{qty < 1 || coin.medal ? null : (
+								<div className="mt-3 rounded-2xl bg-ink/45 p-3 ring-1 ring-line" data-split="1">
+									<p className="text-[13px] font-medium text-cream">I tuoi {qty === 1 ? "pezzo" : `${qty} pezzi`}, uno per uno</p>
+									<ul className="mt-2 space-y-2 text-sm">
+										<li className="flex items-center justify-between gap-2">
+											<span>
+												Circolate <span className="text-xs text-muted tabular-nums">· {formatEUR(worn)} l'una</span>
+											</span>
+											<span className="min-w-8 text-center font-display text-lg tabular-nums" data-count="circolate">{states.circolate}</span>
+										</li>
+										{[
+											["fdc", "Fior di conio", states.fdc, formatEUR(quotedUnit(coin, { ...holding, split: undefined, grade: "fdc" }, "fdc").price) + " l'una"],
+											["errori", "Con errore di conio", states.errori, holding.split?.erroriValue != null ? formatEUR(holding.split.erroriValue) + " l'una" : "valore da scrivere"],
+										].map(([key, label, count, hint]) => (
+											<li key={key} className="flex items-center justify-between gap-2">
+												<span className="min-w-0">
+													{label} <span className="text-xs text-muted tabular-nums">· {hint}</span>
+												</span>
+												<span className="flex shrink-0 items-center gap-1.5">
+													<button type="button" aria-label={`Una in meno: ${label}`} disabled={count < 1} className="grid size-10 place-items-center rounded-full bg-ink text-lg ring-1 ring-line disabled:opacity-40" onClick={() => writeSplit({ [key]: count - 1 })}>
+														−
+													</button>
+													<span className="min-w-8 text-center font-display text-lg tabular-nums" data-count={key}>{count}</span>
+													<button type="button" aria-label={`Una in più: ${label}`} disabled={states.circolate < 1} className="grid size-10 place-items-center rounded-full bg-gold text-lg text-ink disabled:opacity-40" onClick={() => writeSplit({ [key]: count + 1 })}>
+														+
+													</button>
+												</span>
+											</li>
+										))}
+									</ul>
+									{states.errori > 0 ? (
+										<div className="mt-2 grid grid-cols-2 gap-2">
+											<label className="block text-xs text-muted" htmlFor="err-valore">
+												Valore di ogni pezzo con errore
+												<input id="err-valore" inputMode="decimal" value={errDraft} placeholder="es. 25" onChange={(e) => setErrDraft(e.target.value)} onBlur={() => { const n = Number(errDraft.replace(",", ".")); writeSplit({ erroriValue: errDraft.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null }); }} className="mt-1 h-10 w-full rounded-xl bg-ink px-3 text-[15px] text-cream ring-1 ring-line outline-none placeholder:text-muted-2 focus:ring-gold" />
+											</label>
+											<label className="block text-xs text-muted" htmlFor="err-nota">
+												Che errore è
+												<input id="err-nota" value={errNote} placeholder="es. asse ruotato" onChange={(e) => setErrNote(e.target.value)} onBlur={() => writeSplit({ erroriNote: errNote })} className="mt-1 h-10 w-full rounded-xl bg-ink px-3 text-[15px] text-cream ring-1 ring-line outline-none placeholder:text-muted-2 focus:ring-gold" />
+											</label>
+										</div>
+									) : null}
+									<p className="mt-2 text-xs leading-relaxed text-muted">Sposta un pezzo da «circolate» con il +. Un errore di conio non ha un prezzo di listino: finché non scrivi il valore conta come una circolata.</p>
+								</div>
+							)}
 						</div>
 						<div className="sheet-tabs sticky top-0 z-10 mt-3 flex border-b border-line px-4" role="tablist" aria-label="Sezioni della scheda">
 							{tabs.map(([id, label]) => (

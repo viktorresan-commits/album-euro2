@@ -2,7 +2,7 @@ import { useMetalAuto } from "@/lib/use-metal-auto";
 import { dbStamp } from "@/lib/price-db";
 import { useMemo, useState } from "react";
 import type { Entry } from "@/data/entries";
-import { formatEUR, gradeUnit, isMint, quotedUnit } from "@/data/values";
+import { formatEUR, gradeUnit, isMint, pieceStates, quotedUnit } from "@/data/values";
 import { setContribution, setsContaining, type AlbumTotals } from "@/data/album-totals";
 import { issueTimeline, priceAt, type TimelinePiece } from "@/lib/issue-timeline";
 import { formatIssued } from "@/data/facts";
@@ -270,6 +270,47 @@ export function Valore({
             <p className="text-[11px] leading-snug text-muted-2">{extra > 0 ? `Già contati sopra il facciale: ${formatEUR(extra)}. ` : ""}Non entra nel totale</p>
           </div>
         </div>
+        {(() => {
+          // Conteggio dei tuoi pezzi per stato, commemorative e ordinarie divise.
+          const count = (list: typeof entries) =>
+            list.reduce(
+              (sum, coin) => {
+                const h = holdings[coin.id];
+                if (!h || h.qty < 1 || coin.medal) return sum;
+                const st = pieceStates(h);
+                return { circolate: sum.circolate + st.circolate, fdc: sum.fdc + st.fdc, errori: sum.errori + st.errori };
+              },
+              { circolate: 0, fdc: 0, errori: 0 },
+            );
+          const rows = [
+            ["Commemorative", count(entries.filter((coin) => !coin.ordinary))],
+            ["Ordinarie", count(entries.filter((coin) => coin.ordinary))],
+          ] as const;
+          if (rows.every(([, c]) => c.circolate + c.fdc + c.errori === 0)) return null;
+          return (
+            <table className="mt-4 w-full text-sm tabular-nums" data-states="1">
+              <caption className="pb-1 text-left text-xs text-muted">I tuoi pezzi per stato</caption>
+              <thead>
+                <tr className="text-xs text-muted">
+                  <th className="text-left font-normal" scope="col"></th>
+                  <th className="text-right font-normal" scope="col">Circolate</th>
+                  <th className="text-right font-normal" scope="col">Fior di conio</th>
+                  <th className="text-right font-normal" scope="col">Con errore</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(([label, c]) => (
+                  <tr key={label} className="border-t border-line">
+                    <th className="py-1.5 text-left font-normal text-cream" scope="row">{label}</th>
+                    <td className="text-right">{c.circolate}</td>
+                    <td className="text-right text-[#7fd6a0]">{c.fdc}</td>
+                    <td className="text-right text-gold">{c.errori}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          );
+        })()}
         {sliceSum > 0 ? (
           <div className="mt-4 flex items-center gap-4">
             <svg viewBox="0 0 42 42" className="size-[104px] shrink-0 -rotate-90" role="img" aria-label="Come è diviso il valore">

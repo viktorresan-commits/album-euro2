@@ -3,6 +3,7 @@ import { COINS, type Coin } from "./coins.ts";
 import { MINTAGE } from "./mintages.ts";
 import { MARKET, type MarketQuote } from "./quotes.ts";
 import type { Grade, Holding } from "../lib/collection.ts";
+import { cleanSplit } from "../lib/piece-split.ts";
 import { dbBase, dbLetter, dbProof, dbStamp } from "../lib/price-db.ts";
 
 /** Valore facciale. Una commemorativa resta spendibile a 2 euro. */
@@ -183,8 +184,32 @@ export function isMint(grade: Grade | null): boolean {
   return grade === "fdc" || grade === "fs";
 }
 
+/** Quanti pezzi circolati, fior di conio e con errore, per una moneta tua. Senza divisione, tutti nello stato segnato. */
+export function pieceStates(holding: Holding): { circolate: number; fdc: number; errori: number } {
+  const qty = Math.max(0, holding.qty);
+  const split = cleanSplit(holding.split, qty);
+  if (split) return { circolate: qty - split.fdc - split.errori, fdc: split.fdc, errori: split.errori };
+  return isMint(holding.grade) ? { circolate: 0, fdc: qty, errori: 0 } : { circolate: qty, fdc: 0, errori: 0 };
+}
+
+/**
+ * Prezzo per pezzo. Se hai diviso i pezzi per stato (alcuni circolati, alcuni fior di conio, alcuni con errore)
+ * è la media dei tuoi pezzi: così prezzo × quantità dà sempre il totale giusto, ovunque venga usato.
+ */
+export function quotedUnit(coin: Priced, holding: Holding | null, grade: Grade | null): { price: number; kind: QuoteKind } {
+  const split = holding ? cleanSplit(holding.split, holding.qty) : null;
+  if (!holding || !split) return quotedFlat(coin, holding, grade);
+  const { split: _split, ...plain } = holding;
+  void _split;
+  const worn = quotedFlat(coin, { ...plain, grade: null }, null);
+  const mint = quotedFlat(coin, { ...plain, grade: "fdc" }, "fdc");
+  const circolate = holding.qty - split.fdc - split.errori;
+  const total = circolate * worn.price + split.fdc * mint.price + split.errori * (split.erroriValue ?? worn.price);
+  return { price: Math.round((total / holding.qty) * 10000) / 10000, kind: split.fdc > 0 ? mint.kind : worn.kind };
+}
+
 /** Prima una rilevazione tua, poi una media di mercato con fonte, altrimenti la stima interna. */
-export function quotedUnit(
+function quotedFlat(
   coin: Priced,
   holding: Holding | null,
   grade: Grade | null,

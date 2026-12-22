@@ -47,6 +47,9 @@ export type MintVariant = {
   history: PricePoint[];
 };
 
+export { cleanSplit, type PieceSplit } from "./piece-split.ts";
+import { cleanSplit, type PieceSplit } from "./piece-split.ts";
+
 export type Holding = {
   qty: number;
   grade: Grade | null;
@@ -70,6 +73,8 @@ export type Holding = {
   history: PricePoint[];
   /** Vero dopo la divisione automatica delle quantità. Si spegne quando l'hai controllata. */
   mintReview: boolean;
+  /** I tuoi pezzi divisi per stato: quanti fior di conio e quanti con errore di conio. Gli altri sono circolati. */
+  split?: PieceSplit;
 };
 
 export type PieceKind = "moneta" | "medaglia";
@@ -201,6 +206,7 @@ type CollectionState = {
   toggleWatch: (id: string) => void;
   setQty: (id: string, qty: number) => void;
   setGrade: (id: string, grade: Grade | null) => void;
+  setSplit: (id: string, split: PieceSplit | null) => void;
   setForTrade: (id: string, on: boolean) => void;
   setNote: (id: string, note: string) => void;
   setValue: (id: string, value: number | null) => void;
@@ -398,7 +404,20 @@ export const useCollection = create<CollectionState>()(
       setGrade: (id, grade) =>
         set((s) => {
           const cur = s.holdings[id] ?? blank();
-          return { holdings: write(s.holdings, id, { ...cur, grade }) };
+          // Lo stato unico vale per tutti i pezzi: la divisione per stato si azzera, tranne i pezzi con errore.
+          const kept = cleanSplit(cur.split ? { ...cur.split, fdc: 0 } : null, cur.qty);
+          const { split: _old, ...rest } = cur;
+          void _old;
+          return { holdings: write(s.holdings, id, { ...rest, grade, ...(kept ? { split: kept } : {}) }) };
+        }),
+      setSplit: (id, split) =>
+        set((s) => {
+          const cur = s.holdings[id] ?? blank();
+          const next = cleanSplit(split, cur.qty);
+          const { split: _old, ...rest } = cur;
+          void _old;
+          // Con una divisione attiva lo stato unico non serve più: i fior di conio sono contati uno per uno.
+          return { holdings: write(s.holdings, id, next ? { ...rest, grade: null, split: next } : { ...rest, grade: split ? null : rest.grade }) };
         }),
       setForTrade: (id, on) =>
         set((s) => {
@@ -768,6 +787,7 @@ export function holdingOf(holdings: Record<string, Holding>, id: string): Holdin
     variants: h.variants ?? {},
     history: h.history ?? [],
     mintReview: Boolean(h.mintReview),
+    ...(cleanSplit(h.split, h.qty ?? 0) ? { split: cleanSplit(h.split, h.qty ?? 0) as PieceSplit } : { split: undefined }),
   };
 }
 
@@ -822,6 +842,7 @@ export function migrateCollection(persisted: unknown, version: number): Collecti
       variants: holding.variants ?? {},
       history: holding.history ?? [],
       mintReview: Boolean(holding.mintReview),
+      split: cleanSplit(holding.split, holding.qty ?? 0) ?? undefined,
     };
     holdings[id] = splitLegacyMints(id, next);
   }

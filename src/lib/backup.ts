@@ -68,6 +68,7 @@ const holdingSchema = z.object({
   variants: z.record(z.string(), variantSchema).optional(),
   history: z.array(pricePointSchema).optional(),
   mintReview: z.boolean().optional(),
+  split: z.object({ fdc: z.number(), errori: z.number(), erroriValue: z.number().nullable().optional(), erroriNote: z.string().optional() }).optional(),
 });
 
 const tradeSchema = z.object({
@@ -210,6 +211,7 @@ function normalizeHolding(raw: z.infer<typeof holdingSchema>): Holding {
       grade: row.grade ?? null,
     })),
     mintReview: raw.mintReview ?? false,
+    ...(raw.split ? { split: { fdc: raw.split.fdc, errori: raw.split.errori, erroriValue: raw.split.erroriValue ?? null, erroriNote: raw.split.erroriNote ?? "" } } : {}),
   };
 }
 
