@@ -125,6 +125,17 @@ const setSchema = z.object({
   valueSource: z.string().optional(),
   valueDate: z.string().optional(),
   history: z.array(z.object({ date: z.string(), price: z.number(), source: z.string() })).optional(),
+  info: z
+    .object({
+      title: z.string().max(200),
+      url: z.string().max(400),
+      text: z.string().max(800),
+      rows: z.array(z.tuple([z.string().max(40), z.string().max(140)])).max(12),
+      lang: z.enum(["it", "en"]),
+      date: z.string().max(10),
+      others: z.array(z.object({ title: z.string().max(200), lang: z.enum(["it", "en"]) })).max(4),
+    })
+    .optional(),
 });
 
 const metalQuoteSchema = z.object({ price: z.number(), date: z.string() }).nullable();

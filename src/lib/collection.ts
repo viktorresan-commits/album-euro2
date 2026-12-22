@@ -162,7 +162,11 @@ export type CoinSet = {
   valueDate?: string;
   /** Prezzi trovati nel tempo, il più vecchio per primo. */
   history?: SetPoint[];
+  /** Scheda letta online (Wikipedia): titolo della voce, inizio del testo, righe tecniche. */
+  info?: SetInfo;
 };
+
+export type SetInfo = { title: string; url: string; text: string; rows: [string, string][]; lang: "it" | "en"; date: string; others: { title: string; lang: "it" | "en" }[] };
 
 export type SetPoint = { date: string; price: number; source: string };
 
@@ -336,6 +340,21 @@ function normalizeSet(row: CoinSet): CoinSet {
       .filter((item) => item && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && Number.isFinite(item.price) && item.price > 0)
       .map((item) => ({ date: item.date, price: Math.round(item.price * 100) / 100, source: String(item.source ?? "").trim().slice(0, 80) }))
       .slice(-60),
+    ...(cleanInfo(row.info) ? { info: cleanInfo(row.info) as SetInfo } : {}),
+  };
+}
+
+/** La scheda letta online: solo voci di Wikipedia, testi accorciati. */
+function cleanInfo(info: SetInfo | undefined): SetInfo | null {
+  if (!info || typeof info.title !== "string" || !/^https:\/\/(it|en)\.wikipedia\.org\//.test(String(info.url))) return null;
+  return {
+    title: info.title.slice(0, 200),
+    url: info.url.slice(0, 400),
+    text: String(info.text ?? "").slice(0, 700),
+    rows: (Array.isArray(info.rows) ? info.rows : []).slice(0, 12).map((row) => [String(row[0]).slice(0, 40), String(row[1]).slice(0, 140)] as [string, string]),
+    lang: info.lang === "en" ? "en" : "it",
+    date: /^\d{4}-\d{2}-\d{2}$/.test(info.date) ? info.date : "",
+    others: (Array.isArray(info.others) ? info.others : []).slice(0, 4).map((other) => ({ title: String(other.title).slice(0, 200), lang: other.lang === "en" ? ("en" as const) : ("it" as const) })),
   };
 }
 

@@ -1,3 +1,4 @@
+import { gramsFrom, infoQuery, lookupInfo } from "@/lib/piece-info";
 import { useMetalAuto } from "@/lib/use-metal-auto";
 import { fillKnown, knownPiece } from "@/lib/known-pieces";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +17,7 @@ import {
   SET_KINDS,
   useCollection,
   type CoinSet,
+  type SetInfo,
   type FreePiece,
   type Holding,
   type MetalKind,
@@ -270,6 +272,92 @@ const SEEN_ERRORS: Record<string, string> = {
   spento: "Il riconoscimento automatico non è attivo su questa copia dell'app. Qui sotto puoi ritagliare le monete dalla foto e scrivere i dati a mano.",
   nessuna: "Nella foto non riconosco monete o medaglie. Prova con una foto più vicina e nitida.",
 };
+
+/** Scheda letta online: la cerca da sola la prima volta che apri il pezzo, poi resta salvata. */
+function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | null, weight: number | null) => void }) {
+  const [state, setState] = useState<"idle" | "busy" | "none" | "error">("idle");
+  const first = (set.freePieces ?? [])[0]?.description ?? "";
+  const query = infoQuery(first, set.title);
+  const asked = useRef("");
+  async function run(pick?: { title: string; lang: "it" | "en" }) {
+    setState("busy");
+    try {
+      const info = await lookupInfo(query, pick);
+      if (!info) {
+        setState("none");
+        return;
+      }
+      setState("idle");
+      onInfo(info, gramsFrom(info.rows));
+    } catch {
+      setState("error");
+    }
+  }
+  useEffect(() => {
+    // Solo pezzi fuori catalogo: per le 2 euro la scheda c'è già nell'app.
+    if (set.info || set.contents.length > 0 || asked.current === set.id || query.length < 8) return;
+    asked.current = set.id;
+    void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- parte una volta per pezzo
+  }, [set.id]);
+  const google = `https://www.google.com/search?q=${encodeURIComponent(`${first || set.title} ${set.year > 0 && !/\b(1[5-9]|20)\d{2}\b/.test(first || set.title) ? set.year : ""} moneta`.replace(/\s+/g, " ").trim())}`;
+  const info = set.info;
+  return (
+    <section className="mt-5 border-t border-line pt-4" aria-label="Informazioni">
+      <h3 className="font-display text-xl">Informazioni</h3>
+      {info ? (
+        <>
+          <p className="mt-1 text-sm font-medium text-cream">{info.title}</p>
+          {info.rows.length > 0 ? (
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+              {info.rows.map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-muted">{label}</dt>
+                  <dd className="min-w-0 break-words text-cream">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+          {info.text ? <p className="mt-2 text-sm leading-relaxed text-cream">{info.text}{info.text.length >= 590 ? "…" : ""}</p> : null}
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            Fonte:{" "}
+            <a href={info.url} target="_blank" rel="noreferrer" className="text-gold underline underline-offset-4">
+              Wikipedia{info.lang === "en" ? " in inglese" : ""}
+            </a>
+            , letta il {info.date.split("-").reverse().join("/")}. Parla del tipo di moneta, non del tuo esemplare: controlla che sia la voce giusta.
+          </p>
+          {info.others.length > 0 ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <span className="self-center text-xs text-muted">Non è questa?</span>
+              {info.others.slice(0, 3).map((other) => (
+                <button key={other.title} type="button" disabled={state === "busy"} className="min-h-9 max-w-full truncate rounded-full px-3 text-xs ring-1 ring-line" onClick={() => run(other)}>
+                  {other.title}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <p className="mt-1 text-sm text-muted" role="status">
+          {state === "busy" ? "Cerco la voce su Wikipedia…" : state === "none" ? "Non ho trovato una voce per questa descrizione. Prova a scrivere in Modifica il nome del tipo, per esempio «Sterlina» o «500 lire Caravelle»." : state === "error" ? "Wikipedia non ha risposto. Riprova tra poco." : "Nessuna scheda ancora."}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" disabled={state === "busy" || query.length < 8} className="min-h-11 rounded-full px-4 text-sm font-medium text-gold ring-1 ring-gold/60 disabled:opacity-50" onClick={() => run()}>
+          {info ? "Aggiorna la scheda" : "Cerca informazioni online"}
+        </button>
+        <a href={google} target="_blank" rel="noreferrer" className="grid min-h-11 place-items-center rounded-full px-4 text-sm ring-1 ring-line">
+          Cerca su Google
+        </a>
+        {info ? (
+          <button type="button" className="min-h-11 px-2 text-sm text-muted" onClick={() => onInfo(null, null)}>
+            Togli
+          </button>
+        ) : null}
+      </div>
+    </section>
+  );
+}
 
 /** Dentro ci sono solo monete d'oro da investimento note (sterline, marenghi…): vale il metallo, non gli annunci. */
 function bullionOnly(set: { contents: string[]; freePieces?: FreePiece[] }): boolean {
@@ -1288,6 +1376,16 @@ export function Cofanetti({
                 </ul>
               )}
               {set.mintage == null ? <p className="mt-1 text-xs text-muted">Tiratura non nota</p> : null}
+              <SetInfoBlock
+                set={set}
+                onInfo={(info, fill) => {
+                  const { id: setId, ...rest } = set;
+                  const list = rest.freePieces ?? [];
+                  // Un solo pezzo senza peso: lo prende dalla scheda tecnica appena letta.
+                  const freePieces = fill != null && list.length === 1 && list[0].weight == null ? [{ ...list[0], weight: fill }] : list;
+                  onUpdate(setId, { ...rest, freePieces, info: info ?? undefined });
+                }}
+              />
               <section className="mt-5 border-t border-line pt-4" aria-label="Prezzi nel tempo">
                 <h3 className="font-display text-xl">Prezzi nel tempo</h3>
                 {(() => {
