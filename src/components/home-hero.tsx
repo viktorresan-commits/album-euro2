@@ -230,8 +230,8 @@ export function HomeHero({
                 <button type="button" className="glass-case flex h-full w-full flex-col justify-start rounded-xl text-left" onClick={onBoxes} aria-label={`Apri i cofanetti: ${box.title}`}>
                   <span className="glass-case-stage" data-faces={Math.min(3, box.covers?.length ?? (box.cover ? 1 : 0))}>
                     <CaseArt />
-                    {(box.covers?.length ? box.covers : box.cover ? [box.cover] : []).map((src) => (
-                      <img key={src} src={src} alt="" loading="lazy" className="case-face rounded-full bg-cream object-cover" />
+                    {(box.covers?.length ? box.covers : box.cover ? [box.cover] : []).map((src, i) => (
+                      <img key={i} src={src} alt="" loading="lazy" className="case-face rounded-full bg-cream object-cover" />
                     ))}
                     {!box.cover ? <span className="case-face grid place-items-center rounded-full bg-ink/60 text-xl font-bold text-cyan ring-1 ring-line">{String(box.year).slice(-2)}</span> : null}
                     {(box.count ?? 0) > 3 ? <b className="case-more tabular-nums">+{(box.count ?? 0) - 3}</b> : null}
