@@ -4,6 +4,7 @@ import { goldSeries } from "@/data/gold-history";
 import { gramsFrom, infoQuery, lookupInfo } from "@/lib/piece-info";
 import { useMetalAuto } from "@/lib/use-metal-auto";
 import { fillKnown, isUnita, knownPiece, pieceMintage, pieceYear } from "@/lib/known-pieces";
+import { onceToday } from "@/lib/once-today";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COINS } from "@/data/coins";
 import { ORDINARY_FACES } from "@/data/ordinarie";
@@ -281,22 +282,29 @@ const SEEN_ERRORS: Record<string, string> = {
 function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece[], total: number, date: string) => void }) {
   const [state, setState] = useState<{ busy: boolean; text: string }>({ busy: false, text: "" });
   const stop = useRef(false);
-  useEffect(() => () => void (stop.current = true), []);
+  useEffect(() => {
+    stop.current = false;
+    return () => {
+      stop.current = true;
+    };
+  }, []);
+  // Parte da solo quando apri la scheda, una volta al giorno per cofanetto.
+  useEffect(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    if ((set.freePieces ?? []).every((piece) => piece.valueDate === today)) return;
+    if (!onceToday(`pezzi:${set.id}`)) return;
+    void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta per apertura
+  }, [set.id]);
   async function run() {
     const list = set.freePieces ?? [];
     stop.current = false;
     const next = [...list];
     let found = 0;
-    let kept = 0;
     let date = new Date().toISOString().slice(0, 10);
     for (let i = 0; i < list.length; i += 1) {
       if (stop.current) return;
       const piece = list[i];
-      // Un prezzo che hai scritto tu a mano resta com'è.
-      if (piece.value != null && !piece.valueSource) {
-        kept += 1;
-        continue;
-      }
       setState({ busy: true, text: `Cerco il prezzo del pezzo ${i + 1} di ${list.length}: ${piece.description.slice(0, 40)}…` });
       const year = pieceYear(piece.description) ?? (set.year > 0 ? set.year : null);
       if (year == null) continue;
@@ -317,11 +325,11 @@ function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece
     }
     if (stop.current) return;
     if (found === 0) {
-      setState({ busy: false, text: kept === list.length ? "Tutti i prezzi li hai scritti tu: non li tocco." : "Non ho trovato annunci per questi pezzi. Controlla che ogni descrizione abbia valore e anno, per esempio «500 lire 1958»." });
+      setState({ busy: false, text: "Non ho trovato annunci per questi pezzi. Controlla che ogni descrizione abbia valore e anno, per esempio «500 lire 1958»." });
       return;
     }
     const total = Math.round(next.reduce((sum, piece) => sum + (piece.value ?? 0) * Math.max(1, piece.qty), 0) * 100) / 100;
-    setState({ busy: false, text: `Aggiornati ${found} pezzi su ${list.length}.${kept > 0 ? ` ${kept} con prezzo scritto da te: lasciati.` : ""}` });
+    setState({ busy: false, text: `Aggiornati ${found} pezzi su ${list.length}.` });
     onDone(next, total, date);
   }
   return (
@@ -336,6 +344,11 @@ function PiecePrices({ set, onDone }: { set: CoinSet; onDone: (pieces: FreePiece
       ) : null}
     </div>
   );
+}
+
+/** Il cofanetto com'è adesso nell'archivio: due ricerche che finiscono insieme (scheda e prezzi) non devono cancellarsi a vicenda. */
+function freshSet(set: CoinSet): CoinSet {
+  return (useCollection.getState().sets ?? []).find((row) => row.id === set.id) ?? set;
 }
 
 let bullionAsked = false;
@@ -364,6 +377,7 @@ function seriesOf(set: CoinSet, metal: MetalBook) {
   // L'ultimo punto è il valore che vedi in alto: la quotazione di mercato di oggi, se c'è, altrimenti l'oro di oggi.
   const now = (set.freePieces ?? []).reduce((sum, piece) => sum + (freePieceValue(piece, metal) ?? 0), 0);
   const quoted = (set.freePieces ?? []).some((piece) => piece.valueSource.startsWith(MARKET_SOURCE));
+  // Solo la quotazione di mercato chiude il grafico: un annuncio di negozio è un'altra cosa rispetto al valore dell'oro, e mescolarli falserebbe la percentuale.
   if (rows.length > 0 && now > 0 && quoted) rows[rows.length - 1] = { ...rows[rows.length - 1], price: Math.round(now * 100) / 100, source: "quotazione di oggi" };
   return setSeriesPoints({ paid: set.paid, boughtAt: set.boughtAt, history: rows });
 }
@@ -679,7 +693,6 @@ export function Cofanetti({
           const list = set.freePieces ?? [];
           let changed = false;
           const next = list.map((piece) => {
-            if (piece.value != null && !piece.valueSource.startsWith(MARKET_SOURCE)) return piece;
             if (piece.valueDate === quotes.date && piece.valueSource.startsWith(MARKET_SOURCE)) return piece;
             const inText = `${piece.description} ${set.title}`.match(/\b(1[5-9]\d{2}|20\d{2})\b/);
             const row = bullionRowFor(`${piece.description} ${list.length === 1 ? set.title : ""}`, inText ? Number(inText[1]) : set.year > 0 ? set.year : null, quotes.rows);
@@ -1520,7 +1533,7 @@ export function Cofanetti({
               <SetInfoBlock
                 set={set}
                 onInfo={(info, fill) => {
-                  const { id: setId, ...rest } = set;
+                  const { id: setId, ...rest } = freshSet(set);
                   const list = rest.freePieces ?? [];
                   // Un solo pezzo senza peso: lo prende dalla scheda tecnica appena letta.
                   const known = knownPiece(`${list[0]?.description ?? ""} ${rest.title}`);
@@ -1559,13 +1572,16 @@ export function Cofanetti({
                 <PiecePrices
                   set={set}
                   onDone={(next, total, date) => {
-                    const { id: setId, ...rest } = set;
+                    const { id: setId, ...rest } = freshSet(set);
                     onUpdate(setId, {
                       ...rest,
                       value: null,
                       valueSource: "",
                       valueDate: "",
-                      freePieces: next,
+                      freePieces: (rest.freePieces ?? []).map((piece) => {
+                        const priced = next.find((row) => row.id === piece.id);
+                        return priced ? { ...piece, value: priced.value, valueSource: priced.valueSource, valueDate: priced.valueDate } : piece;
+                      }),
                       history: [...(rest.history ?? []).filter((row) => row.date !== date), { date, price: total, source: "somma dei pezzi" }].sort((x, y) => x.date.localeCompare(y.date)),
                     });
                   }}
@@ -1578,18 +1594,20 @@ export function Cofanetti({
                 subject={{ kind: set.kind, country: set.country, year: set.contents.length === 0 ? (pieceYear(pieces[0]?.description ?? "") ?? set.year) : set.year, title: set.title, search: set.contents.length === 0 ? shopSearchWords({ title: set.title, country: set.country, year: set.year, pieces: pieces.map((piece) => piece.description) }) : "" }}
                 run={cardRun.id === set.id ? cardRun.n : 0}
                 local={localPrice(set, byId)}
-                autoUse={(set.value == null || Boolean(set.valueSource)) && (set.contents.length > 0 || samePieces(pieces)) && !goldOnly(set)}
+                autoUse={set.contents.length > 0 || samePieces(pieces)}
+                pick={goldOnly(set) ? "lowest" : "median"}
                 onUse={(found) => {
-                  const { id: setId, ...rest } = set;
+                  const { id: setId, ...rest } = freshSet(set);
                   // Solo pezzi liberi tutti uguali: il prezzo trovato è di un pezzo, quindi va su ogni pezzo e il totale li somma.
                   if (set.contents.length === 0 && samePieces(pieces)) {
-                    const whole = Math.round(found.price * pieces.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0) * 100) / 100;
+                    const now = rest.freePieces ?? [];
+                    const whole = Math.round(found.price * now.reduce((sum, piece) => sum + Math.max(1, piece.qty), 0) * 100) / 100;
                     onUpdate(setId, {
                       ...rest,
                       value: null,
                       valueSource: "",
                       valueDate: "",
-                      freePieces: pieces.map((piece) => ({ ...piece, value: found.price, valueSource: found.source, valueDate: found.date })),
+                      freePieces: now.map((piece) => ({ ...piece, value: found.price, valueSource: found.source, valueDate: found.date })),
                       history: [...(rest.history ?? []).filter((row) => row.date !== found.date), { date: found.date, price: whole, source: found.source }].sort((x, y) => x.date.localeCompare(y.date)),
                     });
                     return;

@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { onceToday } from "@/lib/once-today";
 import { AutoPrices } from "@/components/auto-prices";
 import { PriceSeries } from "@/components/price-series";
 import type { Entry } from "@/data/entries";
@@ -19,6 +21,12 @@ export function PriceTimeline({
   holding: Holding;
   onSighting: (id: string, sighting: Sighting) => void;
 }) {
+  // Se la moneta è tua, i prezzi di oggi si cercano e si salvano da soli, una volta al giorno.
+  const [auto, setAuto] = useState(0);
+  useEffect(() => {
+    if (coin.medal || holding.qty < 1) return;
+    if (onceToday(`moneta:${coin.id}`)) setAuto(1);
+  }, [coin.id, coin.medal, holding.qty]);
   if (coin.medal) return null;
   const points = seriesPoints(coin, holding, null);
   const move = historyMove(points);
@@ -34,12 +42,14 @@ export function PriceTimeline({
       )}
       <PriceSeries coin={coin} holding={holding} letter={null} />
       <AutoPrices
+        run={auto}
+        autoUse
         subject={{ kind: inCatalog ? "moneta" : "altro", country: coin.country, year: coin.year, title: coin.title, id: inCatalog ? coin.id : "", search }}
         label="Cerca i prezzi di oggi"
         onUse={(found) => onSighting(coin.id, { price: found.price, date: found.date, source: found.source })}
       />
       <p className="mt-2 text-xs leading-relaxed text-muted">
-        Il prezzo che usi viene salvato con la data di oggi ed entra nel grafico e nella percentuale. Nel valore dell'album entra solo se segni la moneta fior di conio o fondo specchio: altrimenti conta 2 €.
+        Se la moneta è tua il prezzo di oggi si cerca e si salva da solo, una volta al giorno, ed entra nel grafico e nella percentuale. Nel valore dell'album entra solo se segni la moneta fior di conio o fondo specchio: altrimenti conta 2 €.
         {coin.ordinary ? " Per una moneta ordinaria tengo solo gli annunci della moneta normale di quell'anno. Sono prezzi di negozio per monete mai circolate: se la tua ha girato, non usarli e resta a 2 €." : ""}
       </p>
     </section>

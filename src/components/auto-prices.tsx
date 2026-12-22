@@ -42,9 +42,12 @@ export function AutoPrices({
   run = 0,
   local = null,
   autoUse = false,
+  pick = "median",
   onUse,
   label = "Cerca i prezzi online",
 }: {
+  /** Quale prezzo applicare da solo: la mediana degli annunci, o il più basso (per l'oro, dove gli annunci alti sono esemplari scelti). */
+  pick?: "median" | "lowest";
   subject: AutoSubject;
   run?: number;
   /** Prezzo già nell'archivio dell'app per questo oggetto: si vede subito, senza rete. */
@@ -86,7 +89,8 @@ export function AutoPrices({
       }
       setFound(result);
       if (autoUse && !certain && result.summary.price != null) {
-        apply(result.summary.price, result.summary.basis === "catalogo" ? "euro-coins.tv" : sourcesOf(result), result.asOf);
+        const lowest = pick === "lowest" && result.summary.basis !== "catalogo" && result.summary.low != null;
+        apply(lowest ? (result.summary.low as number) : result.summary.price, result.summary.basis === "catalogo" ? "euro-coins.tv" : `${sourcesOf(result)}${lowest ? ", annuncio più basso" : ""}`, result.asOf);
       }
     } catch {
       if (mine === token.current) setError("La ricerca non ha risposto. Riprova tra poco.");
