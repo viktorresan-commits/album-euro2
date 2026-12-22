@@ -47,3 +47,26 @@ test("parseInfobox: righe utili, senza marcatura wiki", () => {
   assert.equal(gramsFrom(rows), 7.98805);
   assert.equal(gramsFrom([]), null);
 });
+
+import { bestPage } from "./piece-info.ts";
+import { goldSeries } from "../data/gold-history.ts";
+
+test("bestPage: la voce sulla moneta viene prima di quella sulla valuta", () => {
+  const found = [
+    { title: "Sterlina britannica", text: "La sterlina britannica è la valuta ufficiale del Regno Unito." },
+    { title: "Una sterlina (moneta britannica)", text: "La moneta da una sterlina." },
+  ];
+  assert.equal(bestPage(found).title, "Una sterlina (moneta britannica)");
+  assert.equal(bestPage([found[0]]).title, "Sterlina britannica");
+});
+
+test("goldSeries: un punto per anno dal 1999, l'ultimo è oggi", () => {
+  const rows = goldSeries(7.3226, 1957, { price: 107.95, date: "2026-12-22" });
+  assert.equal(rows[0].date, "1999-07-01");
+  assert.equal(rows[0].price, 61.58);
+  assert.equal(rows.at(-1)?.date, "2026-12-22");
+  assert.equal(rows.at(-1)?.price, 790.47);
+  assert.equal(rows.length, 28);
+  assert.equal(goldSeries(7.3226, 2020, null)[0].date, "2020-07-01");
+  assert.deepEqual(goldSeries(0, 1957, null), []);
+});

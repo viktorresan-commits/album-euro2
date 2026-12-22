@@ -1,3 +1,4 @@
+import { goldSeries } from "@/data/gold-history";
 import { gramsFrom, infoQuery, lookupInfo } from "@/lib/piece-info";
 import { useMetalAuto } from "@/lib/use-metal-auto";
 import { fillKnown, knownPiece } from "@/lib/known-pieces";
@@ -273,16 +274,42 @@ const SEEN_ERRORS: Record<string, string> = {
   nessuna: "Nella foto non riconosco monete o medaglie. Prova con una foto più vicina e nitida.",
 };
 
+/** Grammi di oro fino dentro un cofanetto fatto solo di monete d'oro; zero se c'è altro. */
+function goldGrams(set: { contents: string[]; freePieces?: FreePiece[] }): number {
+  const pieces = set.freePieces ?? [];
+  if (set.contents.length > 0 || pieces.length === 0) return 0;
+  let grams = 0;
+  for (const piece of pieces) {
+    const known = knownPiece(piece.description);
+    const metalKind = piece.metal === "oro" || piece.metal === "argento" ? piece.metal : known?.metal;
+    const weight = piece.weight ?? known?.weight ?? null;
+    const fineness = piece.fineness ?? known?.fineness ?? null;
+    if (metalKind !== "oro" || weight == null || fineness == null) return 0;
+    grams += weight * (fineness / 1000) * Math.max(1, piece.qty);
+  }
+  return grams;
+}
+
+/** I punti del grafico: per l'oro il valore del metallo anno per anno dal 1999 a oggi, per il resto i prezzi trovati. */
+function seriesOf(set: CoinSet, metal: MetalBook) {
+  const grams = goldGrams(set);
+  if (grams <= 0) return setSeriesPoints(set);
+  return setSeriesPoints({ paid: set.paid, boughtAt: set.boughtAt, history: goldSeries(grams, Math.min(set.year > 0 ? set.year : 9999, ...[set.title, ...(set.freePieces ?? []).map((piece) => piece.description)].flatMap((text) => (text.match(/\b(1[5-9]\d{2}|20\d{2})\b/g) ?? []).map(Number))), metal.oro).map((row) => ({ date: row.date, price: row.price, source: row.source })) });
+}
+
 /** Scheda letta online: la cerca da sola la prima volta che apri il pezzo, poi resta salvata. */
 function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | null, weight: number | null) => void }) {
   const [state, setState] = useState<"idle" | "busy" | "none" | "error">("idle");
   const first = (set.freePieces ?? [])[0]?.description ?? "";
   const query = infoQuery(first, set.title);
+  const preferred = knownPiece(`${first} ${set.title}`)?.wiki ?? [];
+  // Una scheda già salvata ma presa dalla voce sbagliata (la valuta invece della moneta) si rilegge da sola una volta.
+  const stale = Boolean(set.info) && preferred.length > 0 && (set.info?.rows.length ?? 0) === 0 && !preferred.some(([, title]) => title === set.info?.title);
   const asked = useRef("");
   async function run(pick?: { title: string; lang: "it" | "en" }) {
     setState("busy");
     try {
-      const info = await lookupInfo(query, pick);
+      const info = await lookupInfo(query, pick, preferred);
       if (!info) {
         setState("none");
         return;
@@ -295,7 +322,7 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
   }
   useEffect(() => {
     // Solo pezzi fuori catalogo: per le 2 euro la scheda c'è già nell'app.
-    if (set.info || set.contents.length > 0 || asked.current === set.id || query.length < 8) return;
+    if ((set.info && !stale) || set.contents.length > 0 || asked.current === set.id || query.length < 8) return;
     asked.current = set.id;
     void run();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- parte una volta per pezzo
@@ -1382,15 +1409,21 @@ export function Cofanetti({
                   const { id: setId, ...rest } = set;
                   const list = rest.freePieces ?? [];
                   // Un solo pezzo senza peso: lo prende dalla scheda tecnica appena letta.
-                  const freePieces = fill != null && list.length === 1 && list[0].weight == null ? [{ ...list[0], weight: fill }] : list;
-                  onUpdate(setId, { ...rest, freePieces, info: info ?? undefined });
+                  const known = knownPiece(`${list[0]?.description ?? ""} ${rest.title}`);
+                  const freePieces = list.map((piece, index) => {
+                    // Metallo, peso e titolo del tipo, dove mancano; poi il peso letto dalla scheda, se c'è un pezzo solo.
+                    const filled = fillKnown(piece);
+                    return index === 0 && list.length === 1 && filled.weight == null && fill != null ? { ...filled, weight: fill } : filled;
+                  });
+                  // Il paese: quello del tipo (la sterlina è del Regno Unito), se non l'hai già scritto.
+                  onUpdate(setId, { ...rest, country: rest.country || (info ? (known?.country ?? "") : ""), freePieces, info: info ?? undefined });
                 }}
               />
               <section className="mt-5 border-t border-line pt-4" aria-label="Prezzi nel tempo">
                 <h3 className="font-display text-xl">Prezzi nel tempo</h3>
                 {(() => {
-                  const move = historyMove(setSeriesPoints(set));
-                  const first = setSeriesPoints(set)[0];
+                  const move = historyMove(seriesOf(set, metal));
+                  const first = seriesOf(set, metal)[0];
                   return move && first ? (
                     <p className="mt-1 text-sm text-cream">
                       Dal {first.date.slice(0, 4)}: da {formatEUR(move.from)} a {formatEUR(move.to)},{" "}
@@ -1403,10 +1436,10 @@ export function Cofanetti({
                     <p className="mt-1 text-sm text-muted">La percentuale parte dal prezzo pagato, se lo scrivi in Modifica con la data d'acquisto; altrimenti dal primo prezzo trovato.</p>
                   );
                 })()}
-              <PriceChart points={setSeriesPoints(set)} />
+              <PriceChart points={seriesOf(set, metal)} />
               {bullionOnly(set) ? (
               <p className="mt-3 rounded-2xl p-3 text-sm leading-relaxed text-cream ring-1 ring-line" data-bullion="1">
-            Monete d'oro da investimento: il valore è quello del metallo, col prezzo dell'oro di oggi (si aggiorna da solo). Non cerco nei negozi, dove sotto lo stesso nome escono fondi specchio e annate rare da migliaia di euro. Se la tua è un'annata rara, scrivi il prezzo in «Vale secondo me».
+            Monete d'oro da investimento: il valore è quello del metallo, col prezzo dell'oro di oggi (si aggiorna da solo). Non cerco nei negozi, dove sotto lo stesso nome escono fondi specchio e annate rare da migliaia di euro. Se la tua è un'annata rara, scrivi il prezzo in «Vale secondo me». Il grafico qui sopra è il valore del suo oro anno per anno, dal 1999 (prima l'euro non esisteva) a oggi.
           </p>
               ) : (
               <AutoPrices

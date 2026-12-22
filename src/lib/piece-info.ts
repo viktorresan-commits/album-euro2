@@ -129,28 +129,44 @@ async function json(url: string): Promise<unknown> {
   return res.json();
 }
 
-/** Cerca la voce (prima in italiano, poi in inglese) e ne legge inizio e scheda tecnica. `pick` sceglie una voce precisa. */
-export async function lookupInfo(query: string, pick?: { title: string; lang: "it" | "en" }): Promise<PieceInfo | null> {
-  for (const lang of pick ? [pick.lang] : (["it", "en"] as const)) {
-    const found = parseWikiSearch(await json(wikiSearchUrl(lang, pick ? pick.title : query)));
-    if (found.length === 0) continue;
-    const page = (pick && found.find((row) => row.title === pick.title)) || found[0];
-    let rows: InfoRow[] = [];
+async function boxRows(lang: "it" | "en", title: string): Promise<InfoRow[]> {
+  try {
+    const box = (await json(wikiBoxUrl(lang, title))) as { query?: { pages?: { revisions?: { slots?: { main?: { content?: string } } }[] }[] } };
+    return parseInfobox(box.query?.pages?.[0]?.revisions?.[0]?.slots?.main?.content ?? "");
+  } catch {
+    return [];
+  }
+}
+
+/** Tra le voci trovate, quella che parla di una moneta viene prima di quella sulla valuta o sul paese. */
+export function bestPage<T extends { title: string; text: string }>(found: T[]): T {
+  const coin = found.find((row) => /\(moneta|\(coin|moneta d'oro|gold coin|moneta d'argento/i.test(`${row.title} ${row.text.slice(0, 160)}`));
+  return coin ?? found[0];
+}
+
+/**
+ * Cerca la voce e ne legge inizio e scheda tecnica. Per una moneta nota prova prima le voci che parlano proprio di lei;
+ * poi la ricerca libera, in italiano e in inglese. `pick` sceglie una voce precisa tra quelle proposte.
+ */
+export async function lookupInfo(query: string, pick?: { title: string; lang: "it" | "en" }, preferred: ["it" | "en", string][] = []): Promise<PieceInfo | null> {
+  const date = new Date().toISOString().slice(0, 10);
+  const exact = pick ? [[pick.lang, pick.title] as ["it" | "en", string]] : preferred;
+  for (const [lang, title] of exact) {
+    let found: { title: string; url: string; text: string }[] = [];
     try {
-      const box = (await json(wikiBoxUrl(lang, page.title))) as { query?: { pages?: { revisions?: { slots?: { main?: { content?: string } } }[] }[] } };
-      rows = parseInfobox(box.query?.pages?.[0]?.revisions?.[0]?.slots?.main?.content ?? "");
+      found = parseWikiSearch(await json(wikiSearchUrl(lang, title)));
     } catch {
-      rows = [];
+      found = [];
     }
-    return {
-      title: page.title,
-      url: page.url,
-      text: page.text.slice(0, 600),
-      rows,
-      lang,
-      date: new Date().toISOString().slice(0, 10),
-      others: found.filter((row) => row.title !== page.title).map((row) => ({ title: row.title, lang })),
-    };
+    const page = found.find((row) => row.title.toLowerCase() === title.toLowerCase());
+    if (!page) continue;
+    return { title: page.title, url: page.url, text: page.text.slice(0, 600), rows: await boxRows(lang, page.title), lang, date, others: found.filter((row) => row.title !== page.title).map((row) => ({ title: row.title, lang })) };
+  }
+  for (const lang of ["it", "en"] as const) {
+    const found = parseWikiSearch(await json(wikiSearchUrl(lang, query)));
+    if (found.length === 0) continue;
+    const page = bestPage(found);
+    return { title: page.title, url: page.url, text: page.text.slice(0, 600), rows: await boxRows(lang, page.title), lang, date, others: found.filter((row) => row.title !== page.title).map((row) => ({ title: row.title, lang })) };
   }
   return null;
 }
