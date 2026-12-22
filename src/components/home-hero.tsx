@@ -14,56 +14,7 @@ type Goal = { kind: "anno" | "paese"; label: string; code?: string; owned: numbe
  * fascio di luce che si allarga fino agli anelli del piedistallo. La moneta sta sopra, al centro.
  */
 function CaseArt() {
-  return (
-    <svg className="case-art" viewBox="0 0 142 112" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="case-beam" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff3c0" stopOpacity="0.85" />
-          <stop offset="0.55" stopColor="#ffe08a" stopOpacity="0.32" />
-          <stop offset="1" stopColor="#ffe08a" stopOpacity="0.1" />
-        </linearGradient>
-        <linearGradient id="case-wall" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#3f78bf" stopOpacity="0.42" />
-          <stop offset="1" stopColor="#1d4682" stopOpacity="0.4" />
-        </linearGradient>
-        <radialGradient id="case-floor" cx="0.5" cy="0.4" r="0.7">
-          <stop offset="0" stopColor="#ffe9a6" stopOpacity="0.4" />
-          <stop offset="1" stopColor="#5d9fe0" stopOpacity="0.16" />
-        </radialGradient>
-        <filter id="case-soft" x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur stdDeviation="2.2" />
-        </filter>
-        <filter id="case-glow" x="-40%" y="-200%" width="180%" height="500%">
-          <feGaussianBlur stdDeviation="1.8" result="b" />
-          <feMerge>
-            <feMergeNode in="b" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-      {/* parete di fondo e pavimento */}
-      <rect x="20" y="13" width="102" height="71" fill="url(#case-wall)" stroke="#a6d8fb" strokeOpacity="0.55" strokeWidth="0.8" />
-      <polygon points="20,84 122,84 142,108 0,108" fill="url(#case-floor)" stroke="#c3e6ff" strokeOpacity="0.7" strokeWidth="0.8" />
-      {/* spigoli della scatola */}
-      <g stroke="#a6d8fb" strokeOpacity="0.6" strokeWidth="0.8">
-        <line x1="0" y1="0" x2="20" y2="13" />
-        <line x1="142" y1="0" x2="122" y2="13" />
-      </g>
-      <line x1="0" y1="108" x2="142" y2="108" stroke="#d6efff" strokeOpacity="0.9" strokeWidth="1" />
-      {/* fascio di luce */}
-      <polygon points="58,6 84,6 116,98 26,98" fill="url(#case-beam)" filter="url(#case-soft)" />
-      {/* anelli del piedistallo sul pavimento */}
-      <g filter="url(#case-glow)" fill="none">
-        <ellipse cx="71" cy="96" rx="40" ry="7.5" stroke="#f6d675" strokeWidth="1.6" />
-        <ellipse cx="71" cy="96" rx="27" ry="5" stroke="#ffe9a6" strokeWidth="1.2" />
-        <ellipse cx="71" cy="96" rx="13" ry="2.4" fill="#fff6d6" fillOpacity="0.85" stroke="none" />
-      </g>
-      {/* lampada */}
-      <g filter="url(#case-glow)">
-        <ellipse cx="71" cy="5.5" rx="21" ry="4.2" fill="#fff8dc" fillOpacity="0.95" stroke="#f6d675" strokeWidth="1.2" />
-      </g>
-    </svg>
-  );
+  return <img className="case-art" src="/teca-giallo.webp" alt="" aria-hidden="true" draggable={false} />;
 }
 
 export function HomeHero({
