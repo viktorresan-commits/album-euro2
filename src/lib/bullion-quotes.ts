@@ -41,7 +41,7 @@ export function bullionRowFor(description: string, year: number | null, rows: Bu
     return year >= 1974 ? find(/sterlina.*post\s*74/i) : year >= 1957 ? find(/sterlina nuovo/i) : find(/sterlina vecchio/i);
   }
   if (/marengo|napoleone|20\s+(lire|franchi|francs)|vreneli/.test(text)) {
-    if (/mezzo/.test(text)) return null;
+    if (/mezzo|\b10\s+(lire|franchi|francs)|\b(5|50|100)\s+(franchi|francs)/.test(text)) return null;
     if (/svizzer|vreneli|helvet/.test(text)) return find(/marengo svizzero/i);
     if (/franc(ia|ese)|napoleone|francs/.test(text)) return find(/marengo francese/i);
     if (/belg/.test(text)) return find(/marengo belga/i);
@@ -56,6 +56,13 @@ export function bullionRowFor(description: string, year: number | null, rows: Bu
   if (/saint[- ]gaudens|st\.?\s*gaudens/.test(text)) return find(/20 \$ st/i);
   if (/20\s+(dollari|dollars)|double\s+eagle|liberty/.test(text)) return find(/20 \$ liberty/i);
   return null;
+}
+
+/** Le righe che la tabella ha di solito: servono a sapere, senza scaricarla, se un pezzo ha una quotazione di mercato. */
+const USUAL: BullionRow[] = ["Sterlina Vecchio Conio", "Sterlina Nuovo Conio", "Sterlina (post 74)", "Marengo Italiano", "Marengo Svizzero", "Marengo Francese", "Marengo Belga", "Marengo Austriaco", "20 Marchi", "20 $ Liberty", "20 $ St. Gaudens", "4 Ducati Austria", "100 Corone Austria", "Krugerrand", "50 Pesos Messico"].map((name) => ({ name, bid: 1, ask: 1 }));
+
+export function hasMarketRow(description: string, year: number | null): boolean {
+  return bullionRowFor(description, year, USUAL) != null;
 }
 
 let cache: { at: number; value: BullionQuotes } | null = null;

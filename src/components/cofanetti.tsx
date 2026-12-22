@@ -1,5 +1,5 @@
 import { findPrices } from "@/lib/set-lookup";
-import { bullionQuotes, bullionRowFor } from "@/lib/bullion-quotes";
+import { bullionQuotes, bullionRowFor, hasMarketRow } from "@/lib/bullion-quotes";
 import { goldSeries } from "@/data/gold-history";
 import { gramsFrom, infoQuery, lookupInfo } from "@/lib/piece-info";
 import { useMetalAuto } from "@/lib/use-metal-auto";
@@ -459,6 +459,13 @@ function SetInfoBlock({ set, onInfo }: { set: CoinSet; onInfo: (info: SetInfo | 
 
 /** Dentro ci sono solo monete d'oro da investimento note (sterline, marenghi…): vale il metallo, non gli annunci. */
 function bullionOnly(set: { contents: string[]; freePieces?: FreePiece[] }): boolean {
+  const pieces = set.freePieces ?? [];
+  // Solo i tipi che hanno una quotazione di mercato giornaliera: per gli altri ori si mostrano gli annunci, senza applicarli da soli.
+  return set.contents.length === 0 && pieces.length > 0 && pieces.every((piece) => knownPiece(piece.description)?.metal === "oro" && hasMarketRow(piece.description, pieceYear(piece.description) ?? pieceYear((set as { title?: string }).title ?? "") ?? ((set as { year?: number }).year ?? null)));
+}
+
+/** Tutti i pezzi sono d'oro noto: gli annunci dei negozi sono di esemplari scelti, quindi non entrano nel valore da soli. */
+function goldOnly(set: { contents: string[]; freePieces?: FreePiece[] }): boolean {
   const pieces = set.freePieces ?? [];
   return set.contents.length === 0 && pieces.length > 0 && pieces.every((piece) => knownPiece(piece.description)?.metal === "oro");
 }
@@ -1571,7 +1578,7 @@ export function Cofanetti({
                 subject={{ kind: set.kind, country: set.country, year: set.year, title: set.title, search: set.contents.length === 0 ? shopSearchWords({ title: set.title, country: set.country, year: set.year, pieces: pieces.map((piece) => piece.description) }) : "" }}
                 run={cardRun.id === set.id ? cardRun.n : 0}
                 local={localPrice(set, byId)}
-                autoUse={(set.value == null || Boolean(set.valueSource)) && (set.contents.length > 0 || samePieces(pieces))}
+                autoUse={(set.value == null || Boolean(set.valueSource)) && (set.contents.length > 0 || samePieces(pieces)) && !goldOnly(set)}
                 onUse={(found) => {
                   const { id: setId, ...rest } = set;
                   // Solo pezzi liberi tutti uguali: il prezzo trovato è di un pezzo, quindi va su ogni pezzo e il totale li somma.

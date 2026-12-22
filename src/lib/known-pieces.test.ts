@@ -51,3 +51,23 @@ test("tiratura per pezzo: Caravelle per anno, Unità e Dante", () => {
   assert.equal(pieceYear("Sterlina Giorgio V 1911"), 1911);
   assert.equal(isUnita('500 Lire "Caravelle" 1961'), false);
 });
+
+import { hasMarketRow } from "./bullion-quotes.ts";
+import { coinish } from "./piece-info.ts";
+
+test("franchi d'oro: riconosciuti dal nome dell'imperatore", () => {
+  const ten = knownPiece("10 Franchi Napoleone III");
+  assert.equal(ten?.weight, 3.2258);
+  assert.equal(ten?.country, "Francia");
+  assert.equal(knownPiece("20 franchi Napoleone III 1860")?.weight, 6.4516);
+  assert.equal(knownPiece("10 franchi svizzeri 1995"), null);
+  assert.equal(hasMarketRow("10 Franchi Napoleone III", 1856), false);
+  assert.equal(hasMarketRow("20 franchi Napoleone III", 1860), true);
+  assert.equal(hasMarketRow("Sterlina Giorgio V", 1911), true);
+});
+
+test("coinish: una biografia non è la scheda di una moneta", () => {
+  assert.equal(coinish({ title: "Napoleone Bonaparte", text: "Napoleone Bonaparte, spesso chiamato per antonomasia anche solo Napoleone (Ajaccio, 15 agosto 1769 – Longwood, 5 maggio 1821), è stato un politico e generale francese" }), false);
+  assert.equal(coinish({ title: "Franco francese", text: "Il franco francese è stata la valuta della Francia." }), true);
+  assert.equal(coinish({ title: "Marengo (moneta)", text: "Il marengo è una moneta d'oro." }), true);
+});

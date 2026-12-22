@@ -138,10 +138,16 @@ async function boxRows(lang: "it" | "en", title: string): Promise<InfoRow[]> {
   }
 }
 
+/** La voce parla di monete o di una valuta, non di una persona o di un paese. */
+export function coinish(row: { title: string; text: string }): boolean {
+  if (/\(\s*\d{3,4}|–\s*\w+,?\s+\d{1,2}\s+\w+\s+\d{4}\)|\bnat[oa]\b|\bborn\b/i.test(row.text.slice(0, 220))) return false;
+  return /monet[ae]|\bcoin|valuta|currency|conio|coniat|numismat|franc[oh]|lir[ae]\b|sterlin|dollar|tallero|scudo|marengo/i.test(`${row.title} ${row.text.slice(0, 300)}`);
+}
+
 /** Tra le voci trovate, quella che parla di una moneta viene prima di quella sulla valuta o sul paese. */
 export function bestPage<T extends { title: string; text: string }>(found: T[]): T {
   const coin = found.find((row) => /\(moneta|\(coin|moneta d'oro|gold coin|moneta d'argento/i.test(`${row.title} ${row.text.slice(0, 160)}`));
-  return coin ?? found[0];
+  return coin ?? found.find(coinish) ?? found[0];
 }
 
 /**
@@ -164,7 +170,8 @@ export async function lookupInfo(query: string, pick?: { title: string; lang: "i
   }
   for (const lang of ["it", "en"] as const) {
     const found = parseWikiSearch(await json(wikiSearchUrl(lang, query)));
-    if (found.length === 0) continue;
+    // Meglio nessuna scheda che la biografia di chi è ritratto sulla moneta.
+    if (found.length === 0 || !found.some(coinish)) continue;
     const page = bestPage(found);
     return { title: page.title, url: page.url, text: page.text.slice(0, 600), rows: await boxRows(lang, page.title), lang, date, others: found.filter((row) => row.title !== page.title).map((row) => ({ title: row.title, lang })) };
   }
